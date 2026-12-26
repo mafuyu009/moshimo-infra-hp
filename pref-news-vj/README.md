@@ -50,3 +50,11 @@ python3 build_city.py
 - 地図: Overture Maps 2026-12-16.0（OpenStreetMap ほか, ODbL）。`geo/takamatsu_city.npz` はその加工データで、同じく ODbL。
   投稿には「© OpenStreetMap contributors, Overture Maps Foundation」の表記を残す。
 - 標高: AWS Terrain Tiles（Mapzen）
+
+## ナレーション（任意）
+- 台本と読み始めの時刻は `narration_kagawa.json`。声は1行1ファイル（`01.wav`〜`08.wav`）で同じフォルダに置く。
+- `python3 narrate.py check DIR` で各行が場面に収まるかを測り、`python3 narrate.py mix DIR OUT_DIR` で `score_na.wav`（声の間だけ音楽を9dB下げる）を作る。
+- `python3 narrate.py draft DIR` は長さ確認用の仮の声（pyopenjtalk、この計算機の中だけで合成）。HTS Voice "Mei"（名古屋工業大学 / MMDAgent、CC BY 3.0）なので、そのまま公開するなら表記が要る。
+- 本番の声は、録音か、録音を変声したもの。依頼元のある作品のキャラクターの声は、このシリーズに流用しない。
+- 争点のある回は、両者の主張を同じ長さ・同じ調子で読む。
+- 次の候補は `CANDIDATES.md`。
