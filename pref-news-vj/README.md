@@ -5,20 +5,26 @@
 
 | ファイル | 役割 |
 |---|---|
-| `topic_kagawa.json` | 場面の長さ（小節数）、テロップ、字幕、数字、出典。文言の直しはここだけで済む |
+| `topic_kagawa.json` | 場面の長さ（小節数）、テロップ、数字、出典 |
+| `dialogue_kagawa.json` | 二人の掛け合いの台本。字幕、読み始めの時刻、声の高さと機械の強さ、音量 |
+| `RECORDING.md` | 録音用の台本と録り方 |
 | `fetch_map.py` | 公開データから、指定範囲の建物・道路・水面・標高を取る（約30秒） |
 | `build_city.py` | 取った地図を、描画用の線と面にまとめる |
 | `ship.py` | 体育館の簡略モデル |
 | `film.py` / `engine.c` | カメラ、画面の文字、書き出し（CPUだけで動く） |
-| `score.py` | 仮の音。計算で合成し、サンプル素材は使っていない |
+| `score.py` | BGMと効果音。計算で合成し、サンプル素材は使っていない |
+| `voice.py` | 1人の録音から二役の声を作り、BGM・効果音に重ねる |
 | `SOURCES.md` | 事実と出典の対応表、絵の正確さ |
 
 ## 動かし方
 
 ```sh
-pip install numpy scipy pillow        # ffmpeg と gcc も必要
+pip install numpy scipy pillow pyworld   # ffmpeg と gcc も必要
 gcc -O3 -march=native -ffast-math -shared -fPIC engine.c -o engine.so -lm
-python3 score.py out                                # out/score.wav（音楽＋効果音）, out/sfx.wav（効果音のみ）
+python3 score.py out                                # out/bgm.wav, out/sfx.wav（別々の音。Ableton にそのまま並べられる）
+python3 voice.py split take.wav dry                 # 1本の録音を18行に切り分ける
+python3 voice.py cast dry wet                       # 二役の声にする
+python3 voice.py check wet && python3 voice.py mix wet out   # 長さを確かめて重ねる → out/mix.wav, out/mix_novoice.wav
 python3 film.py sheet out/check.jpg 0 2.6 9.4 18.9  # 静止画を並べて確認
 python3 film.py render out --jobs 4                 # out/film.mp4
 python3 film.py render out --scenes log,court       # 直した場面だけ描き直して、全体を書き出す
@@ -35,7 +41,7 @@ python3 build_city.py
 
 ## 曲を差し替えるとき
 
-場面の切り替わりは拍で決めている（128BPM・24小節）。同じ長さの曲なら、WAVを `out/score.wav` に置いて `render` すれば合う。
+場面の切り替わりは拍で決めている（128BPM・24小節）。同じ長さの曲なら、WAVを `out/bgm.wav` に置いて `voice.py mix` からやり直せば合う（体感は半分の64BPM）。
 テンポを変えるときは `topic_kagawa.json` の `bpm` を直す。カメラも拍で動くので、絵はそのまま追従する。
 
 ## 別の県・別の話題にするとき
@@ -51,10 +57,12 @@ python3 build_city.py
   投稿には「© OpenStreetMap contributors, Overture Maps Foundation」の表記を残す。
 - 標高: AWS Terrain Tiles（Mapzen）
 
-## ナレーション（任意）
-- 台本と読み始めの時刻は `narration_kagawa.json`。声は1行1ファイル（`01.wav`〜`08.wav`）で同じフォルダに置く。
-- `python3 narrate.py check DIR` で各行が場面に収まるかを測り、`python3 narrate.py mix DIR OUT_DIR` で `score_na.wav`（声の間だけ音楽を9dB下げる）を作る。
-- `python3 narrate.py draft DIR` は長さ確認用の仮の声（pyopenjtalk、この計算機の中だけで合成）。HTS Voice "Mei"（名古屋工業大学 / MMDAgent、CC BY 3.0）なので、そのまま公開するなら表記が要る。
-- 本番の声は、録音か、録音を変声したもの。依頼元のある作品のキャラクターの声は、このシリーズに流用しない。
-- 争点のある回は、両者の主張を同じ長さ・同じ調子で読む。
+## 声
+
+- 字幕の横の波形は `voice.py mix` が書く `vo_env.json` から描く。声を差し替えたら `film.py render` もやり直す。
+- `cast` は WORLD（pyworld）で高さ・声道の長さ・抑揚を別々に動かす。分析官は半音2つ低く、システムは中心218Hz・声道を女性の長さにして、抑揚を平らにし、金属の響きを足す。強さは `cast.F.mech`（0〜1）。
+- Mac の `voice-convert`（Seed-VC）で変えた声を使うときは、行ごとの WAV を同じ名前で置き、`python3 voice.py fx VC wet` で質感だけを足す。
+  手本の声は、使ってよいものに限る。依頼元のある作品のキャラクターの声は、このシリーズに流用しない。
+- 仮の声（`guide`）は VOICEVOX:剣崎雌雄。確認用で、公開するときは表記と規約の確認が要る。
+- 争点のある回は、両者の主張を同じ役が、同じ長さ・同じ調子で読む。
 - 次の候補は `CANDIDATES.md`。

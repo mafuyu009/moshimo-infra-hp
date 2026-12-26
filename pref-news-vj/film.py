@@ -394,7 +394,7 @@ def hud(img, t, i, c, nm):
             line(img, (X0 - 22, y), (X0 - 6, y), 2, GREY, .8); text(img, f"{int(top * q / 4)}" if q else "0 GL", X0, y + 8, 22, "m", GREY, .85)
         y = yp; line(img, (X0 - 26, y), (X0 + 62, y), 3, ORG); text(img, f"ALT {c['alt']:06.1f} M", X0, y - 12, 26, "s", ORG)
     # 左下: 進行表
-    if nm not in ("last", "log", "court"):
+    if nm not in ("last", "log", "court") and not (nm == "form" and t - SC["form"][0] > .45):
         y = 1540; text(img, "BRIEFING", X0, y - 6, 24, "m", GREY); line(img, (X0, y + 8), (X0 + 420, y + 8), 1.4, GREY, .6)
         for q, (key, ja) in enumerate(D["agenda"]):
             cx, cy = X0 + (q % 2) * 226, y + 46 + (q // 2) * 40; now = key == nm; done = ORDER.index(key) < ORDER.index(nm)
@@ -403,13 +403,24 @@ def hud(img, t, i, c, nm):
             text(img, f"{q + 1:02d}", cx, cy, 26, "s", cc); text(img, ja, cx + 44, cy, 27, "j", cc)
 
 
+VO = json.load(open(os.path.join(HERE, "dialogue_kagawa.json"), encoding="utf-8")); _e = os.path.join(HERE, "vo_env.json"); ENV = json.load(open(_e)) if os.path.exists(_e) else {}
+
+
 def caption(img, t):
-    b = t / BEAT
-    for a, z, tx in D["caption"]:
-        if a <= b < z:
-            u = (b - a) * BEAT; w = layout(tx, "j", 46, 0)[1]; k = eo(u / .22); x, y = 60, dict(log=1600, court=1650).get(scene(t), 1462)
-            rect(img, x, y - 58, x + (w + 48) * k, y + 24, (.075, .085, .105), .92); rect(img, x, y - 58, x + 6, y + 24, ORG)
-            text(img, tx, x + 26, y, 46, "j", WHITE, u=u - .08, cps=42)
+    """掛け合いの字幕: 話者の札、声の波形、台詞。長い台詞は句点で2行。冒頭と締めは大きな文字が台詞なので、札と波形だけ"""
+    for n, l in enumerate(VO["lines"]):
+        nx = VO["lines"][n + 1]["start"] if n + 1 < len(VO["lines"]) else DUR; a, z = l["start"] - .10, min(l["limit"] + .45, nx - .10)
+        if not a <= t < z: continue
+        who = l["id"][-1]; u = t - a; col = ORG if who == "M" else (.80, .83, .87); tag = VO["roles"][who]["tag"]; rows = [l["say"]]
+        if layout(l["say"], "j", 46, 0)[1] > 790: q = l["say"].index("。") + 1; rows = [l["say"][:q], l["say"][q:]]
+        y = l.get("y") or dict(log=1610, court=1650).get(scene(t), 1462); big = scene(l["start"]) in ("hook", "last"); y0 = y - 62 * (len(rows) - 1); k = eo(u / .20); w = max(layout(r, "j", 46, 0)[1] for r in rows) + 52
+        if big: y0 = y
+        else: rect(img, 60, y0 - 58, 60 + w * k, y + 24, (.055, .063, .080), .93); rect(img, 60, y0 - 58, 66, y + 24, col)
+        tw = layout(tag, "s", 25, 0)[1] + 28; rect(img, 60, y0 - 98, 60 + tw * k, y0 - 62, col); text(img, tag, 74, y0 - 71, 25, "s", (.03, .035, .05), u=u + .1)
+        e = ENV.get(l["id"], []); j = int((t - l["start"]) * 30)
+        for b in range(26):                                               # いま鳴っている声の波形（右端が現在）
+            v = e[j - 25 + b] if 0 <= j - 25 + b < len(e) else 0; h = 2 + 15 * min(1, v / 1.5); x = 60 + tw + 14 + b * 8; rect(img, x, y0 - 80 - h, x + 4, y0 - 80 + h, col, (.30 + .70 * b / 25) * k)
+        for r, tx in enumerate([] if big else rows): text(img, tx, 86, y0 + r * 62, 46, "j", WHITE, u=u - .06 - r * .25, cps=34)
 
 
 def dim(img, a, b, col=ORG, w=3.5, k=1.0, tick=20):
@@ -430,7 +441,7 @@ def overlay(img, t, i, c, nm):
         plates(img, h["a"], 60, 690, 88, 9 if t < 2 * BAR else 0); plates(img, h["b"], 60, 822, 88, 9)
         if a > 4 * BEAT: plates(img, h["c"], 60, 954, 72, a - 4 * BEAT)
         x0, y0, x1, y1 = ship_box(c); e = eo((a % BAR) / .35); g = 60 * (1 - e) if t > .3 else 0
-        bracket(img, x0 - g, y0 - g, x1 + g, y1 + g, ORG, 1.0); text(img, "TARGET", x1 + 12, y0 + 18, 24, "s", ORG)
+        bracket(img, x0 - g, y0 - g, x1 + g, y1 + g, ORG, 1.0); text(img, "SUBJECT", x1 + 12, y0 + 18, 24, "s", ORG)
     if nm == "id":
         d = D["id"]; shade(img, 560, 900, .42, 130)
         text(img, d["tag"], 60, 612, 44, "j", (.80, .84, .88), u=a - .1, cps=30); plates(img, [[d["name"], 1]], 60, 742, 112, a - .3)
@@ -472,7 +483,8 @@ def overlay(img, t, i, c, nm):
             if u <= 0: continue
             rect(img, x, 682, x + (layout(q["name"], "j", 44, 0)[1] + 32) * eo(u / .25), 744, col); text(img, q["name"], x + 16, 730, 44, "j", (.03, .035, .05), u=u)
             for r, tx in enumerate(q["t"]): text(img, tx, x, 806 + r * 60, 45, "j", WHITE, u=u - .15 - r * .16, cps=40)
-        q = P(0, 0, 9)[0]; line(img, (q, 930), (q, 930 + 440 * eo(a / .6)), 2, WHITE, .55)
+        text(img, d["note"], 60, 992, 34, "j", (.74, .78, .82), u=a - 6 * BEAT)
+        q = P(0, 0, 9)[0]; line(img, (q, 1016), (q, 1016 + 330 * eo(a / .6)), 2, WHITE, .55)
     if nm == "method":
         shade(img, 560, 800, .5, 120); d = D["method"]; plates(img, [[d["head"], 0]], 60, 636, 82, a)
         for r, (k, v) in enumerate(d["rows"]):
@@ -482,7 +494,7 @@ def overlay(img, t, i, c, nm):
             e = np.array([q[0] - 70, 868]); line(img, q, q[:2] + (e - q[:2]) * eo(u / .3), 2.5, ORG); text(img, d["rod"], min(e[0] + 20, 1010), 852, 36, "j", ORG, align="r", u=u - .15)
         q = P(27, -13, 3.0); u = a - BAR * 1.2
         if u > 0:
-            e = np.array([q[0] - 40, 1352]); line(img, q, q[:2] + (e - q[:2]) * eo(u / .3), 2.5, ICE); text(img, d["sup"] + "　" + d["state"], 900, 1386, 34, "j", ICE, align="r", u=u - .15)
+            e = np.array([q[0] - 40, 1352]); line(img, q, q[:2] + (e - q[:2]) * eo(u / .3), 2.5, ICE); text(img, d["sup"], 900, 1386, 34, "j", ICE, align="r", u=u - .15)
     if nm == "court":
         shade(img, 560, 800, .45, 140); d = D["court"]; ct = G["court"]; A, B = np.array([0, 0, 0], F), np.array([ct[0], ct[1], 0], F)
         k = float(ss(a, .7, 1.75)); S = A + (B - A) * np.linspace(0, k, 30)[:, None]; q = proj(S, c)
@@ -494,7 +506,7 @@ def overlay(img, t, i, c, nm):
             u = a - 1.75; r = 16 + 40 * (1 - eo(u / .4)); bracket(img, pb[0] - r, pb[1] - r, pb[0] + r, pb[1] + r, ORG, 1, 12, 3); text(img, d["to"], pb[0] + 34, pb[1] + 12, 38, "j", WHITE, u=u)
             m = q[len(q) // 2]; text(img, f"{math.hypot(*ct) / 1000:.2f} km", m[0] + 24, m[1], 30, "s", ORG, u=u - .1)
         u = a - BAR
-        text(img, d["k"], 62, 616, 46, "j", ORG, u=u, cps=34); text(img, d["date"], 54, 770, 156, "s", WHITE, u=u - .08, cps=26, tr=-.045, seed=5)
+        text(img, d["k"], 62, 616, 46, "j", ORG, u=u, cps=34); text(img, d["date"], 54, 770, 156, "s", WHITE, u=u - .08, cps=26, tr=-.045, seed=5); text(img, d["note"], 62, 834, 36, "j", (.80, .84, .88), u=u - BAR * .9)
     if nm == "last":
         d = D["last"]; shade(img, 560, 800, .5, 130)
         plates(img, [[d["a"], 1]], 60, 690, 96, a - .1); text(img, d["q"], 64, 802, 60, "j", WHITE, u=a - 4 * BEAT, cps=26); u = a - 2 * BEAT
@@ -539,4 +551,4 @@ if __name__ == "__main__":
         with Pool(jobs) as p:
             for q, _ in enumerate(p.imap_unordered(work, [(i, f"{fr}/{i:05d}.jpg") for i in todo], chunksize=4)):
                 if q % 150 == 149: print(f"{q + 1}/{len(todo)} {(time.time() - t0) / (q + 1):.2f}s/frame", flush=True)
-        encode(out, f"{out}/score.wav", f"{out}/film.mp4"); print("done", f"{time.time() - t0:.0f}s", flush=True)
+        encode(out, f"{out}/mix.wav", f"{out}/film.mp4"); print("done", f"{time.time() - t0:.0f}s", flush=True)
