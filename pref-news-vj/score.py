@@ -98,14 +98,6 @@ def whoosh(d, up=True):
     return (lo * (1 - w) + hi * w * .8) * (u ** 2.4 if up else np.minimum(1, t / .02) * (1 - u) ** 2)
 
 
-def sea(d):
-    t = tt(d); n = rng.normal(0, 1, (2, len(t))); out = []
-    for c in range(2):
-        s = .5 + .5 * np.sin(2 * np.pi * t / 5.2 + c * .7 - 1.4); s2 = .5 + .5 * np.sin(2 * np.pi * t / 3.4 + c * 1.9)
-        out.append(flt(n[c], 520) * (.5 + .5 * s) * 1.6 + flt(n[c], (1400, 5200), "band") * (s ** 3 * .55 + s2 ** 4 * .25))
-    return out
-
-
 def creak(d, f):
     """金属のきしみ: ゆらぐ周期のパルスで共鳴を鳴らす"""
     n = int(d * SR); t = tt(d)[:n]
@@ -125,92 +117,82 @@ def room(x, d=2.6, damp=3800, seed=1):
     return y
 
 
-CH = [[50, 57, 62, 65, 69], [46, 53, 62, 65, 70], [41, 53, 60, 65, 69], [48, 55, 60, 64, 67]]    # Dm B♭ F C
-pad, bass, arp, drum, kk, fx, amb = (Bus() for _ in range(7))
+def blip(f, d=.045):
+    t = tt(d); return np.sign(np.sin(2 * np.pi * f * t)) * .4 * np.exp(-t / (d * .4)) + np.sin(2 * np.pi * f * 2 * t) * np.exp(-t / (d * .3))
+
+
+def crush(d, seed):
+    """カットの瞬間の、データが乱れる音"""
+    r = np.random.default_rng(seed); n = int(d * SR); h = int(SR / 5200); x = np.repeat(np.round(r.normal(0, 1, n // h + 1) * 3) / 3, h)[:n]
+    g = np.repeat(r.random(n // 900 + 1) > .4, 900)[:n]; return flt(x * g, (500, 7000), "band") * np.exp(-tt(d)[:n] / (d * .35))
+
+
+def ping(m, d=2.6):
+    t = tt(d); return (np.sin(2 * np.pi * hz(m) * t) + .35 * np.sin(2 * np.pi * hz(m) * 2.004 * t)) * np.exp(-t / .38) * np.minimum(1, t / .004)
+
+
+def chatter(bus, t, n, g=.05, lo=1400, hi=3600, step=.032):
+    for i in range(n):
+        bus.add(blip(rng.choice(np.linspace(lo, hi, 9)), .022), t + i * step, g * (1 - .5 * i / n), rng.uniform(-.5, .5))
+
+
+ROOT = dict(hook=[26, 26], id=[26, 29], form=[26, 26, 29], log=[26, 26, 34, 34, 33], split=[31, 31, 33], method=[26, 27, 26], court=[26, 34, 33], last=[26, 26, 26])
+HARM = dict(hook=[50, 57], id=[50, 57, 62], form=[50, 57, 60], log=[50, 57, 65], split=[50, 55, 62], method=[50, 51, 57], court=[50, 57, 65, 69], last=[50, 57, 64])
+pad, bass, tick, drum, kk, fx, amb = (Bus() for _ in range(7))
 name_at = lambda bar: next(k for k, (a, z) in SC.items() if a <= bar < z)
-OPEN = dict(hook=420, title=1300, form=1500, history=1800, sides=900, hard=520, now=2600, last=1100)
 kicks = []
 for bar in range(BARS):
-    nm = name_at(bar); c = CH[bar % 4]; a0, z0 = SC[nm]
-    last = bar == z0 - 1
-    # 和音
-    d = BAR + .5
-    y = sum(saw(hz(m), d) for m in c[1:]) / 4
-    g = dict(hook=.10, title=.17, form=.12, history=.13, sides=.15, hard=.10, now=.18, last=.19)[nm]
-    for pn in (-.7, .7):
-        pad.add(flt(y * env(d, .25, .5), OPEN[nm]), at(bar), g, pn if nm != "sides" else pn * .4)
-    pad.add(np.sin(2 * np.pi * hz(c[0] - 12) * tt(d)) * env(d, .08, .5), at(bar), .16 if nm in ("hook", "title", "hard", "last") else .05)
-    # 低音
-    if nm in ("form", "history", "sides", "now"):
-        for i in range(8):
-            if i % 2 == 0 and nm != "now":
-                continue
-            m = c[0] - 12 if c[0] - 12 >= 33 else c[0]
-            dd = BEAT * .46
-            bass.add(np.tanh(flt(saw(hz(m), dd, (0, .05)) * env(dd, .004, .06), 420 if nm == "sides" else 750) * 2.2), at(bar, i / 2), .22 if i % 2 else .10)
-    # 分散和音
-    if nm in ("title", "form", "history", "now", "last"):
-        den = dict(title=2, form=4, history=4, now=4, last=2)[nm]
-        pat = [0, 2, 3, 4, 2, 3, 1, 4]
-        for i in range(4 * den):
-            m = c[1:][pat[i % 8] % 4] + 12
-            arp.add(bell(m, .7, .6), at(bar, i / den), dict(title=.075, form=.045, history=.05, now=.075, last=.07)[nm] * (1.25 if i % den == 0 else .8), .55 * np.sin(i * 1.7 + bar))
-    # 打楽器
-    beats = [0, 1, 2, 3] if nm in ("form", "history", "sides", "now") else [0, 2] if nm == "hard" else [0]
-    for q in beats:
-        if last and q == 3 and nm in ("history", "sides"):
-            continue
-        v = dict(hook=.75, title=.7, form=.9, history=.95, sides=.7, hard=.7, now=1.0, last=.65)[nm]
-        kk.add(kick(v), at(bar, q), .62); kicks.append(at(bar, q))
-    if nm in ("form", "history", "now"):
+    nm = name_at(bar); a0, z0 = SC[nm]; rt = ROOT[nm][bar - a0] + 12; last = bar == z0 - 1; d = BAR + .6
+    y = sum(saw(hz(m + (rt - 38 if nm in ("log", "court") else 0)), d, (-.06, .05)) for m in HARM[nm]) / len(HARM[nm])          # 低くこもった和音
+    cut = dict(hook=300, id=520, form=420, log=620, split=480, method=340, court=1100, last=520)[nm]
+    for pn in (-.7, .7): pad.add(flt(y * env(d, .3, .6), cut), at(bar), .15, pn)
+    t = tt(d); pad.add(np.sin(2 * np.pi * hz(rt) * t) * env(d, .05, .6), at(bar), .20)
+    if nm not in ("hook", "last"):                                       # 16分の脈動
         for i in range(16):
-            if nm == "form" and i % 4 != 2:
-                continue
-            if i % 4 != 0:
-                drum.add(hat(.055 if i % 4 == 2 else .022), at(bar, i / 4), .13 if i % 4 == 2 else .055, .25)
-    if nm in ("history", "now"):
-        for q in (1, 3):
-            drum.add(clap(), at(bar, q), .26)
-    if nm == "sides":                                             # 左右で交互に鳴る: 二つの立場を同じ音量で
-        for q in range(4):
-            drum.add(bell(74 if q % 2 == 0 else 69, .5, .8), at(bar, q + .5), .10, -.8 if q % 2 == 0 else .8)
-    if nm == "hard":
-        for i in range(8):
-            drum.add(hat(.012), at(bar, i / 2), .10, -.4 if i % 2 else .4)
+            if nm == "method" and i % 2: continue
+            dd = BEAT * .20; ac = (1.0, .45, .7, .5)[i % 4] * (.55 if nm in ("id", "method") else 1)
+            bass.add(np.tanh(flt(saw(hz(rt), dd, (0, .04)) * env(dd, .003, .05), 260 + 520 * (.5 + .5 * np.sin((bar * 16 + i) / 32 * np.pi)) * (nm in ("log", "court", "form"))) * 2.4), at(bar, i / 4), .20 * ac)
+    beats = [0, 1, 2, 3] if nm in ("form", "log", "split", "court") else [0, 2] if nm in ("id", "method") else [0]
+    for q in beats:
+        if last and q == 3 and nm in ("log", "split", "form"): continue
+        v = dict(hook=.8, id=.7, form=.85, log=.95, split=.75, method=.7, court=1.0, last=.7)[nm]; kk.add(kick(v, 140), at(bar, q), .58); kicks.append(at(bar, q))
+    for i in range(8):                                                  # 時計の刻み
+        if nm == "last" and i % 2: continue
+        tick.add(hat(.008) + .25 * np.pad(blip(3200 if i % 2 == 0 else 2500, .012), (0, len(tt(.12)) - len(tt(.012)))), at(bar, i / 2), .16 if i % 2 == 0 else .10, -.35 if i % 2 else .35)
+    if nm in ("log", "court"):
+        for i in (2, 6, 10, 14): drum.add(hat(.04), at(bar, i / 4), .11, .2)
+        for q in (1, 3): drum.add(flt(clap(), 2600), at(bar, q), .24)
+    fx.add(ping(74 if bar % 2 == 0 else 69), at(bar), .10, .3 if bar % 2 else -.3)   # 走査の輪が広がる拍
 
-# 効果音
-for k, (a, z) in SC.items():
-    fx.add(boom(), at(a), .55 if k != "sides" else .42)
-    if a:
-        w = .9; fx.add(whoosh(w), at(a) - w, .28, .0)
-fx.add(boom(1.8, 80), at(SC["hook"][0] + 1), .42)
-for i in range(3):                                                # 数字
-    for q in range(6):
-        fx.add(bell(86 + q, .12, .5), at(SC["form"][0] + i, q / 6), .035, .3 - q * .1)
-    fx.add(bell(74 + (0, 3, 7)[i], 1.8), at(SC["form"][0] + i), .15)
-for q in range(4):                                                # 4本の柱を順に
-    fx.add(kick(.8, 240), at(SC["form"][0] + 2, q / 2) + .08, .22, (.5, -.5, -.3, .6)[q])
-h0 = SC["history"][0]
-for e in T["history"]:
-    fx.add(bell(69, 1.2), at(h0, e["beat"]), .12); fx.add(kick(.9, 300), at(h0, e["beat"]), .22)
-td = at(h0, 12)                                                   # 解体工事はじまる: 客席の粒が抜ける
-fx.add(boom(2.6, 120, 29), td, .60)
-fx.add(whoosh(1.2), td - 1.2, .30)
-for _ in range(520):
-    u = rng.random() ** 1.6 * 2.2
-    d = rng.uniform(.01, .05); t = tt(d)
-    fx.add(np.sin(2 * np.pi * rng.uniform(900, 5200) * t) * np.exp(-t / (d * .25)), td + u, .035 * np.exp(-u * .9), rng.uniform(-.9, .9))
-a, z = SC["hard"]
-for q, f, p in ((.6, 210, -.5), (3.4, 164, .5), (6.2, 236, -.2), (8.6, 148, .3)):
-    fx.add(creak(1.5, f), at(a, q), .22, p)
-r = tt(BAR * 1.0)                                                 # 鑑定の場面へ上がる音
-rise = np.sin(2 * np.pi * np.cumsum(180 * 2 ** (r / r[-1] * 2)) / SR) * (r / r[-1]) ** 2.5
-fx.add(flt(rise, 2400), at(z) - r[-1], .14)
-fx.add(boom(2.4, 110, 31), at(SC["now"][0] + 1), .50); fx.add(bell(81, 2.4), at(SC["now"][0] + 1), .16)
-for a, z, g in ((SC["title"][0], SC["history"][0], .16), (SC["last"][0], BARS + 1, .24)):
-    d = (z - a) * BAR; s = sea(d); e = env(d, 1.2, 1.4)
-    for c, p in ((0, -.8), (1, .8)):
-        amb.add(s[c] * e, at(a), g, p)
+CUT = [0, 8, 16, 20, 24, 28, 48, 60, 72, 84]
+for n, q in enumerate(CUT):
+    fx.add(boom(2.0, 85, 32), at(0, q), .55 if q in (0, 28, 72) else .42); fx.add(crush(.22, n), at(0, q), .20)
+    if q: fx.add(whoosh(.55), at(0, q) - .55, .20)
+    chatter(fx, at(0, q) + .04, 9)
+fx.add(boom(1.8, 80), at(1), .40); chatter(fx, at(1) + .02, 7)
+for a, z, tx in T["caption"]: chatter(fx, at(0, a) + .05, min(12, len(tx) // 2), .022, 2200, 4200, .045)
+r = tt(1.5); a = at(SC["id"][0])                                        # 船を描き上げる走査
+fx.add(flt(rng.normal(0, 1, len(r)), (700, 3000), "band") * np.sin(np.pi * r / 1.5) ** 1.5, a, .10, -.2); fx.add(np.sin(2 * np.pi * np.cumsum(300 + 500 * r / 1.5) / SR) * np.sin(np.pi * r / 1.5), a, .035, .2)
+for i in range(4): fx.add(blip(1800, .05), a + .8 + i * .18, .07)
+for i in range(3):                                                      # 数字が上がる
+    for q in range(10): fx.add(blip(900 + 130 * q, .03), at(SC["form"][0] + i) + .03 + q * .045, .05, .3 - q * .06)
+for q in range(4): fx.add(blip(1500, .06), at(SC["form"][0] + 2, q / 2) + .08, .10, (-.5, .5, .5, -.5)[q])
+h0 = SC["log"][0]
+for e in T["log"]: chatter(fx, at(h0, e["beat"]), 8, .07); fx.add(kick(.9, 260), at(h0, e["beat"]), .20); fx.add(ping(81, 1.2), at(h0, e["beat"]), .05)
+td = at(h0, 12)                                                         # 解体工事はじまる: 客席が抜ける
+fx.add(boom(2.6, 120, 29), td, .62); fx.add(whoosh(1.1), td - 1.1, .26)
+for _ in range(420):
+    u = rng.random() ** 1.6 * 2.0; d = rng.uniform(.01, .04); t = tt(d)
+    fx.add(np.sin(2 * np.pi * rng.uniform(900, 4600) * t) * np.exp(-t / (d * .25)), td + u, .035 * np.exp(-u * .9), rng.uniform(-.9, .9))
+a = SC["split"][0]
+for q, p, f in ((1.4, -.8, 1200), (3.4, .8, 1200)): fx.add(blip(f, .08), at(a, q), .11, p); fx.add(ping(74, 1.4), at(a, q), .09, p)   # 二つの立場は同じ音・同じ大きさ
+a = SC["method"][0]
+for q, f, p in ((1.2, 210, -.4), (4.6, 164, .4), (7.6, 236, -.2)): fx.add(creak(1.4, f), at(a, q), .20, p)
+a = at(SC["court"][0]); r = tt(1.75 - .7)                                # 体育館から裁判所へ線が伸びる
+fx.add(np.sin(2 * np.pi * np.cumsum(420 * 2 ** (r / r[-1])) / SR) * np.sin(np.pi * np.clip(r / r[-1], 0, 1)) ** .6 * (np.sin(2 * np.pi * 14 * r) > -.2), a + .7, .055)
+for i in range(2): fx.add(blip(1760, .07), a + 1.75 + i * .12, .12)
+fx.add(boom(2.4, 110, 31), at(SC["court"][0] + 1), .50); chatter(fx, at(SC["court"][0] + 1), 12, .07)
+n = tt(BARS * BAR); air = flt(rng.normal(0, 1, len(n)), (120, 900), "band") * (.7 + .3 * np.sin(2 * np.pi * n / 7.5)); amb.add(air, 0, .035, -.4); amb.add(np.roll(air, 9000), 0, .035, .4)
 
 # キックで他を沈める
 duck = np.ones(N + TAIL)
@@ -218,8 +200,8 @@ for k in kicks:
     i = int(k * SR); t = tt(.34); m = min(len(t), len(duck) - i)
     duck[i:i + m] = np.minimum(duck[i:i + m], (1 - .62 * np.exp(-t / .10))[:m])
 D = duck[:, None]
-music = pad.x * D + bass.x * D + arp.x * (.5 + .5 * D) + drum.x + kk.x + .30 * room(arp.x + pad.x * .4, 2.8) * D + .10 * room(drum.x, 1.0, 6000, 2)
-sfx = fx.x + amb.x + .22 * room(fx.x, 3.2, 3200, 3)
+music = pad.x * D + bass.x * D + tick.x + drum.x + kk.x + .22 * room(pad.x * .5 + tick.x * .6, 2.4) * D + .10 * room(drum.x, 1.0, 6000, 2)
+sfx = fx.x + amb.x + .26 * room(fx.x, 3.0, 3400, 3)
 
 
 def master(x):

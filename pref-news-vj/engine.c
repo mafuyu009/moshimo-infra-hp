@@ -93,3 +93,31 @@ void aaline(float x0, float y0, float x1, float y1, float w, const float *c, flo
     for (int k = 0; k < 3; k++) img[i + k] += (c[k] - img[i + k]) * A;
   }
 }
+
+// 奥行き判定つきの線。p=[x0,y0,z0,x1,y1,z1]。明るい方を残す合成なので、線が重なっても白飛びしない。
+void zlines(int n, const float *p, const float *col, const float *wd, const uint8_t *xray, int W, int H, float *img, const float *zb, float eps, float rel) {
+  for (int k = 0; k < n; k++) {
+    const float *a = p + 6 * k, *c = col + 3 * k;
+    float m = MAX(c[0], MAX(c[1], c[2])); if (m < .004f) continue;
+    float x0 = a[0], y0 = a[1], x1 = a[3], y1 = a[4], i0 = 1.f / a[2], i1 = 1.f / a[5];
+    if (MAX(x0, x1) < -4 || MAX(y0, y1) < -4 || MIN(x0, x1) > W + 4 || MIN(y0, y1) > H + 4) continue;
+    float dx = x1 - x0, dy = y1 - y0; int sx = fabsf(dx) >= fabsf(dy);
+    float L = sx ? dx : dy; if (fabsf(L) < 1e-3f) continue;
+    if (L < 0) { float t; t = x0; x0 = x1; x1 = t; t = y0; y0 = y1; y1 = t; t = i0; i0 = i1; i1 = t; dx = -dx; dy = -dy; L = -L; }
+    float s0 = sx ? x0 : y0, s1 = sx ? x1 : y1, g = (sx ? dy : dx) / L, cs = 1.f / sqrtf(1 + g * g), hw = wd[k] * .5f + .5f, ex = hw / cs;
+    int lim = sx ? W : H, lm2 = sx ? H : W;
+    int a0 = MAX(0, (int)floorf(s0)), a1 = MIN(lim - 1, (int)floorf(s1));
+    for (int s = a0; s <= a1; s++) {
+      float u = (s + .5f - s0) / L; u = u < 0 ? 0 : u > 1 ? 1 : u;
+      float cap = MIN(1.f, MIN(s + 1.f, s1) - MAX((float)s, s0)); if (cap <= 0) continue;
+      float q = (sx ? y0 : x0) + g * (s + .5f - s0), z = 1.f / (i0 + (i1 - i0) * u);
+      int b0 = MAX(0, (int)floorf(q - ex)), b1 = MIN(lm2 - 1, (int)floorf(q + ex));
+      for (int b = b0; b <= b1; b++) {
+        float cv = hw - fabsf(b + .5f - q) * cs; if (cv <= 0) continue; if (cv > 1) cv = 1; cv *= cap;
+        int i = sx ? b * W + s : s * W + b;
+        if (!xray[k] && z > zb[i] * (1 + rel) + eps) continue;
+        for (int j = 0; j < 3; j++) { float v = c[j] * cv; if (v > img[3 * i + j]) img[3 * i + j] = v; }
+      }
+    }
+  }
+}

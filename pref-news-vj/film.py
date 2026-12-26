@@ -1,32 +1,35 @@
 #!/usr/bin/env python3
-"""県ごとの時事ネタを、粒子の街の上で見せる縦型リール。第1弾: 船の体育館（香川県）。
+"""県ごとの時事ネタを、実在の街の線画の上で説明するブリーフィング風の縦型リール。第1弾: 船の体育館（香川県）。
 
-  python3 film.py sheet  OUT.jpg 0.0 2.4 ...      指定秒の静止画を1枚に並べる
+  python3 film.py sheet  OUT.jpg 0.0 2.4 ...                指定秒の静止画を1枚に並べる
   python3 film.py still  OUT.png 9.0
-  python3 film.py render OUT_DIR [--jobs 4] [--scenes history,now]   全コマ(または指定の場面) → mp4（score.py の音を載せる）
-絵は時刻 t だけで決まる（どのコマからでも描き直せる）。
+  python3 film.py render OUT_DIR [--jobs 4] [--scenes a,b]   全コマ(または指定の場面) → mp4（OUT_DIR/score.wav を載せる）
+絵は時刻 t だけで決まる（どのコマからでも描き直せる）。画面の方位・高度・座標・コマ番号は、仮想カメラの実際の値。
 """
 import ctypes, json, math, os, subprocess, sys, time
 from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import gaussian_filter, zoom
-import world as wd
+import ship as sp
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-W, H, FPS, FOC = 1080, 1920, 30, 1500.0
+W, H, FPS = 1080, 1920, 30
 F = np.float32
-TOPIC = json.load(open(os.path.join(HERE, "topic_kagawa.json"), encoding="utf-8"))
-BEAT = 60.0 / TOPIC["bpm"]
-BAR = 4 * BEAT
+D = json.load(open(os.path.join(HERE, "topic_kagawa.json"), encoding="utf-8"))
+BEAT = 60.0 / D["bpm"]; BAR = 4 * BEAT
 SC, _b = {}, 0
-for _k, _n in TOPIC["scenes"]:
+for _k, _n in D["scenes"]:
     SC[_k] = (_b * BAR, (_b + _n) * BAR); _b += _n
-DUR = _b * BAR
-AMBER, WHITE, SKY, REDC = (1.0, .706, .329), (.96, .975, 1.0), (.50, .82, 1.0), (1.0, .36, .30)
+DUR = _b * BAR; NF = int(round(DUR * FPS)); ORDER = list(SC)
+ORG, WHITE, GREY, ICE, SAND = (1.0, .43, .19), (.93, .95, .97), (.52, .56, .61), (.52, .80, 1.0), (1.0, .82, .50)
+LINE = np.array([.80, .785, .73], F)
+ROT = 5.8
 
 L = ctypes.CDLL(os.path.join(HERE, "engine.so"))
 fp = lambda a: a.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
+up = lambda a: a.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8))
+ca = lambda a: np.ascontiguousarray(a, F)
 
 
 def ss(x, a=0.0, b=1.0):
@@ -34,582 +37,506 @@ def ss(x, a=0.0, b=1.0):
     return x * x * (3 - 2 * x)
 
 
-def eo(x):                                                     # ease-out expo
-    x = np.clip(x, 0, 1)
-    return np.where(x >= 1, 1.0, 1 - 2.0 ** (-10 * x))
+eo = lambda x: float(1 - 2.0 ** (-10 * min(1, max(0, x)))) if x < 1 else 1.0
+h01 = lambda n, s=0: np.random.default_rng([7, s]).random(n).astype(F)
 
 
-# ---------------------------------------------------------------- 拍 → 波
-def build_waves():
-    out = []
-    for name, (a, b) in SC.items():
-        n = int(round((b - a) / BEAT))
-        for i in range(n):
-            t = a + i * BEAT
-            if i == 0:
-                k = "hit"
-            elif name in ("hook", "title", "last"):
-                k = "big" if i % 4 == 0 else None
-            elif name == "hard":
-                k = "big" if i % 4 == 0 else ("kick" if i % 4 == 2 else None)
-            else:
-                k = "big" if i % 4 == 0 else "kick"
-            if k:
-                out.append(dict(t=t, k=k))
-    prm = dict(hit=dict(c=175, A=17, p=.17, gl=.34, g=7.0, sA=9.0, sp=.13),
-               big=dict(c=175, A=11, p=.11, gl=.26, g=4.2, sA=5.5, sp=.08),
-               kick=dict(c=175, A=5, p=.05, gl=.16, g=1.5, sA=2.4, sp=.05))
-    return [dict(w, **prm[w["k"]]) for w in out]
+# ---------------------------------------------------------------- カット: (開始拍, 終了拍, 始点, 終点)  点=(方位, 仰角, 距離, x, y, z, 画面の中心y, 焦点)
+CUTS = [
+    (0, 4, (203, 27, 700, 0, 0, 0, 1230, 1500), (206, 20, 400, 0, 0, 6, 1230, 1500)),
+    (4, 8, (206.4, 19.7, 385, 0, 0, 6, 1230, 1500), (212, 15, 215, 0, 0, 8, 1230, 1500)),
+    (8, 16, (226, 8, 150, 0, 0, 9, 1180, 1500), (240, 11, 138, 0, 0, 9, 1180, 1500)),
+    (16, 20, (-90, 1.5, 620, 0, 0, 10, 1210, 6900), (-90, 1.5, 600, 0, 0, 10, 1210, 6900)),
+    (20, 24, (-62, 3.5, 330, 21, 0, 9, 1200, 5600), (-58, 3.5, 320, 21, 0, 9, 1200, 5600)),
+    (24, 28, (-90, 88.5, 640, 0, 0, 0, 1210, 6500), (-86, 80, 620, 0, 0, 0, 1210, 6500)),
+    (28, 48, (212, 25, 238, 0, 0, 8, 1310, 1500), (292, 22, 208, 0, 0, 8, 1310, 1500)),
+    (48, 60, (-90, 12, 320, 0, 0, 9, 1180, 3150), (-90, 16, 305, 0, 0, 9, 1180, 3150)),
+    (60, 72, (-34, 5, 128, 15, 0, 8, 1130, 1700), (-50, 7, 120, 16, 0, 8, 1130, 1700)),
+    (72, 76, (2, 30, 380, 0, 0, 0, 1290, 1500), (2, 47, 2850, -600, 50, 0, 1120, 1500)),
+    (76, 84, (2, 47, 2850, -600, 50, 0, 1120, 1500), (-3, 46, 2620, -610, 55, 0, 1120, 1500)),
+    (84, 96, (205, 12, 190, 0, 0, 9, 1110, 1500), (212, 25, 1500, 0, 0, 0, 1110, 1500)),
+]
+SWEEP = {72: 3, 84: 2}                                            # この拍のカットは緩急をつけて動く
 
 
-WAVES = build_waves()
-
-# ---------------------------------------------------------------- カメラ（秒, 方位, 仰角, 距離, 注視点x, z, 画面上の中心y）
-KEYS = [
-    (0.00, 52, 27, 205, 0, 8, 1200), (3.75, 66, 21, 178, 0, 9, 1200),
-    (4.70, 40, 8, 142, 0, 11, 1130), (7.50, 52, 7, 132, 0, 11, 1130),
-    (8.10, 88, 7, 152, 0, 10, 1190), (9.25, 92, 7, 148, 0, 10, 1190),
-    (9.95, 62, 4, 92, 17, 10, 1200), (11.10, 56, 4, 86, 18, 10, 1200),
-    (11.85, 58, 23, 134, 0, 6, 1190), (13.12, 64, 21, 128, 0, 6, 1190),
-    (14.20, 80, 17, 168, 0, 9, 1330), (22.50, 142, 21, 150, 0, 10, 1330),
-    (23.50, 90, 17, 150, 0, 9, 1130), (28.12, 90, 20, 144, 0, 9, 1130),
-    (29.10, 40, 5, 104, 14, 9, 1200), (33.75, 30, 7, 92, 17, 9, 1200),
-    (34.80, 118, 27, 172, 0, 9, 1240), (39.37, 98, 21, 158, 0, 9, 1240),
-    (40.60, 64, 5, 122, 0, 11, 1010), (45.00, 50, 9, 205, 0, 11, 1010)]
+def cut_at(t):
+    b = min(max(t, 0), DUR - 1e-6) / BEAT
+    return next(c for c in CUTS if c[0] <= b < c[1])
 
 
 def cam(t):
-    ks = KEYS
-    i = max(0, min(len(ks) - 2, sum(1 for k in ks if k[0] <= t) - 1))
-    a, b = ks[i], ks[i + 1]
-    u = (t - a[0]) / (b[0] - a[0])
-    fast = b[0] - a[0] < 1.3
-    u = float(np.clip(u, 0, 1))
-    if fast:
-        u = u * u * u * (u * (6 * u - 15) + 10)
-    az, el, di, tx, tz, cy = [p + (q - p) * u for p, q in zip(a[1:], b[1:])]
-    for w in WAVES:                                              # 拍で少し寄る
-        dt = t - w["t"]
-        if 0 <= dt < .8 and w["k"] != "kick":
-            di *= 1 - (.030 if w["k"] == "hit" else .013) * math.exp(-dt / .16) * min(1, dt / .03)
+    c = cut_at(t); u = min(1, max(0, (t / BEAT - c[0]) / (c[1] - c[0]))); m = SWEEP.get(c[0])
+    if m == 3: u = u * u * u * (u * (6 * u - 15) + 10)
+    elif m == 2: u = u ** 2.2
+    elif c[0] == 0: u = 1 - (1 - u) ** 1.8
+    a, b = c[2], c[3]
+    az, el, di, x, y, z, cy, foc = (p + (q - p) * u if i != 2 else p * (q / p) ** u for i, (p, q) in enumerate(zip(a, b)))
     az, el = math.radians(az), math.radians(el)
-    tgt = np.array([tx, 0, tz], F)
-    eye = tgt + di * np.array([math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)], F)
-    f = (tgt - eye) / di
-    r = np.cross(f, [0, 0, 1]); r /= np.linalg.norm(r)
-    u_ = np.cross(r, f)
-    return dict(eye=eye.astype(F), M=np.stack([r, u_, f]).astype(F), cy=cy, dist=di)
+    tgt = np.array([x, y, z], F); eye = tgt + di * np.array([math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)], F)
+    f = (tgt - eye) / di; r = np.cross(f, [0, 0, 1]); r /= np.linalg.norm(r); v = np.cross(r, f)
+    hdg = (90 - (math.degrees(math.atan2(f[1], f[0])) - ROT)) % 360
+    return dict(eye=eye.astype(F), M=np.stack([r, v, f]).astype(F), cy=cy, dist=di, foc=foc, hdg=hdg, alt=float(eye[2]))
 
 
-def proj(P, c):
-    q = (P - c["eye"]) @ c["M"].T
+def view(P, c):
+    return (P - c["eye"]) @ c["M"].T
+
+
+def scr(q, c):
     z = np.maximum(q[..., 2], .01)
-    return np.stack([W / 2 + FOC * q[..., 0] / z, c["cy"] - FOC * q[..., 1] / z, q[..., 2]], -1).astype(F)
+    return np.stack([W / 2 + c["foc"] * q[..., 0] / z, c["cy"] - c["foc"] * q[..., 1] / z, q[..., 2]], -1).astype(F)
 
 
-# ---------------------------------------------------------------- 世界の状態
+proj = lambda P, c: scr(view(np.asarray(P, F), c), c)
+
+
+def draw_lines(img, zb, S, col, w, c, xray=None, near=3.0, eps=.35, rel=.0012):
+    """S:(n,2,3) 世界座標。手前の面で切ってから描く"""
+    q = view(S.reshape(-1, 3), c).reshape(-1, 2, 3); z = q[..., 2]
+    ok = (z > near).any(1)
+    q, col, w = q[ok], col[ok], w[ok]; xr = np.zeros(len(q), np.uint8) if xray is None else xray[ok].astype(np.uint8); z = q[..., 2]
+    for i in (0, 1):
+        m = z[:, i] < near
+        if m.any():
+            k = (near - z[m, i]) / (z[m, 1 - i] - z[m, i]); q[m, i] += (q[m, 1 - i] - q[m, i]) * k[:, None]
+    p = ca(scr(q, c).reshape(-1, 6))
+    L.zlines(len(p), fp(p), fp(ca(col)), fp(ca(w)), up(np.ascontiguousarray(xr)), W, H, fp(img), fp(zb), ctypes.c_float(eps), ctypes.c_float(rel))
+
+
+# ---------------------------------------------------------------- 街
 G = {}
 
 
-def init(k=1.0):
-    if G:
-        return
-    rng = np.random.default_rng(11)
-    G["ship"], G["env"] = s, e = wd.Ship(rng, k), wd.Env(rng, k)
-    for o, n in ((s, s.n), (e, e.n)):
-        o.h = rng.random(n).astype(F); o.amp = (.35 + .65 * rng.random(n)).astype(F)
-        o.dl = (.09 * rng.random(n)).astype(F); o.rv = rng.normal(0, 1, (n, 3)).astype(F)
-    s.cr = s.kind == wd.SEAT
-    s.outd = s.nrm * .85 + np.array([0, 0, .55], F) + s.rv * .16
-    e.dir = np.concatenate([e.pos[:, :2] / np.maximum(e.d, 1)[:, None] * .5, np.full((e.n, 1), .85, F)], 1) + e.rv * .14
-    s.dc = np.abs(s.pos[:, 0]) * .9 + np.abs(s.pos[:, 2] - 6) * .5
+def init():
+    if G: return
+    z = np.load(os.path.join(HERE, "geo", "takamatsu_city.npz")); G.update({k: z[k] for k in z.files})
+    G["ship"] = sp.Ship()
+    G["Em"] = G["E"].mean(1); G["Er"] = np.hypot(G["Em"][:, 0], G["Em"][:, 1]); G["Eh"] = h01(len(G["E"]), 1)
+    n = np.cross(G["T"][:, 1] - G["T"][:, 0], G["T"][:, 2] - G["T"][:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
+    G["Tn"] = n; G["near"] = int((np.hypot(*G["cen"][:, :2].T) < 300).sum())
+    # 車の点の経路を1本の長い線につなぐ
+    p, o, acc, base = [], 0, [], 0.0; paths = []
+    for k in G["trn"]:
+        q = G["tr"][o:o + k]; o += k; s = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]
+        paths.append((base, s[-1])); acc.append(s + base); p.append(q); base += s[-1] + 1.0
+    G["ps"], G["pp"] = np.concatenate(acc), np.concatenate(p)
+    r = np.random.default_rng(9); a, le, s0, v = [], [], [], []
+    for b0, ln in paths:
+        m = max(1, int(ln / 26)); a.append(np.full(m, b0)); le.append(np.full(m, ln)); s0.append(r.random(m) * ln); v.append(r.choice([-1, 1], m) * r.uniform(8, 15, m))
+    G["ca"], G["cl"], G["cs"], G["cv"] = map(np.concatenate, (a, le, s0, v))
 
 
-def sea_mix(t, d):
-    """0=街, 1=海。船から外へ、波面として切り替わる"""
-    m = 0
-    for T, sgn in ((SC["title"][0], 1), (SC["history"][0], -1), (SC["last"][0], 1)):
-        m = m + sgn * ss((t - T - d / 260.0) / .85)
-    return m
+HITS = [(c[0] * BEAT, 1.0) for c in CUTS] + [(b * BEAT, .55) for b in range(0, 96, 4) if b not in [c[0] for c in CUTS]]
 
 
-def env_gain(t):
-    g = 1.0
-    g -= .72 * float(ss(t, SC["form"][0] - .1, SC["form"][0] + .5) - ss(t, SC["history"][0] - .1, SC["history"][0] + .5))
-    g -= .62 * float(ss(t, SC["sides"][0], SC["sides"][0] + .5) - ss(t, SC["now"][0] - .1, SC["now"][0] + .5))
-    return g
+def scene(t):
+    return next(k for k in ORDER if SC[k][0] <= t < SC[k][1] + (1 if k == ORDER[-1] else 0))
 
 
-SEA_Z = 2.3
+def city(img, zb, t, c, gain, solid=True):
+    # 面（ほぼ黒）で奥の線を隠す
+    if solid:
+        T = G["T"]; q = view(T.reshape(-1, 3), c).reshape(-1, 3, 3)
+        ok = (q[..., 2] > 2).all(1); ctr = T[:, 0]
+        n = G["Tn"][ok]; vd = c["eye"] - ctr[ok]
+        lit = np.abs(n @ np.array([.30, .52, .80], F)) * np.exp(-np.linalg.norm(vd, axis=1) / (c["dist"] * 3 + 600))
+        col = np.array([.020, .022, .027], F) + lit[:, None] * np.array([.030, .030, .032], F) * min(1, gain * 1.4)
+        p = ca(scr(q[ok], c).reshape(-1, 9)); L.raster(len(p), fp(p), fp(ca(col)), W, H, fp(img), fp(zb))
+    cu = cut_at(t); u = t - cu[0] * BEAT
+    app = np.ones(len(G["E"]), F) if cu[0] == 0 else (G["Eh"] < .25 + u / .28).astype(F)   # カット直後は線が散らばって揃う
+    dz = np.linalg.norm(G["Em"] - c["eye"], axis=1)
+    fog = np.exp(-np.maximum(dz - c["dist"], 0) / (c["dist"] * 1.2 + 700))
+    px = np.linalg.norm(G["E"][:, 1] - G["E"][:, 0], axis=1) * c["foc"] / np.maximum(dz, 1)
+    b = np.array([.92, .66, .22], F)[G["Ek"]] * fog * np.clip(px / 6, .24, 1) * app * gain
+    col = LINE * b[:, None]
+    # 走査の輪: 拍で体育館から広がり、通った線がオレンジに光る
+    for t0, a in HITS:
+        dt = t - t0
+        if 0 < dt < 2.2:
+            r = 40 + 620 * dt * (1 + .35 * (c["dist"] > 800) * 3); w = 14 + r * .05
+            k = np.exp(-np.maximum(r - G["Er"], 0) / (w * 2.2)) * (G["Er"] <= r) * math.exp(-dt / .8) * a * gain ** .5
+            col = col + (np.array(ORG, F) * .95 - col) * (np.clip(k, 0, 1) * .85 * np.clip(px / 5, .2, 1))[:, None]
+    draw_lines(img, zb, G["E"], col, np.full(len(col), 1.15, F), c)
 
 
-def env_state(t):
-    e = G["env"]
-    dt_h = e.d
-    m = sea_mix(t, dt_h).astype(F)
-    x, y = e.sea[:, 0], e.sea[:, 1]
-    sea_on = float(m.max()) > 0
-    glow = np.zeros(e.n, F); lift = np.zeros(e.n, F); wz = np.zeros(e.n, F)
-    dd = e.d * (1 - m) + e.ds * m
-    for i, w in enumerate(WAVES):
-        dt = t - w["t"]
-        if dt <= 0 or dt > 3.4:
-            continue
-        tau = dt - dd / w["c"] - e.dl
-        on = tau > 0
-        ta = np.where(on, tau, 0)
-        glow += np.where(on, np.exp(-ta / w["gl"]), 0) * w["g"]
-        g = ta / .2 * np.exp(1 - ta / .2)
-        part = ((e.h + i * .618034) % 1.0) < w["p"]
-        lift = np.maximum(lift, np.where(part, w["A"] * g * e.amp, 0) * (1 - m))
-        if sea_on:
-            wz += np.where(on, w["A"] * .16 * np.sin(ta * 9.0) * np.exp(-ta / .5), 0) * m
-    P = e.pos + e.dir * lift[:, None]
-    eye = cam(t)["eye"]
-    near = ss(np.hypot(e.pos[:, 0] - eye[0], e.pos[:, 1] - eye[1]), 22, 62).astype(F)
-    P[:, 2] *= near
-    bri = e.bri * (.25 + .75 * near)
-    if sea_on:
-        sz = (SEA_Z + .55 * np.sin(x * .085 + t * 1.25) + .42 * np.sin(y * .11 - t * 1.0 + x * .03)
-              + .25 * np.sin((x + y) * .21 + t * 2.0)) + wz
-        S = np.stack([x, y, sz], 1).astype(F)
-        mm = m[:, None]
-        P = P * (1 - mm) + S * mm
-        P[:, 2] += 7 * np.sin(np.pi * m) * e.amp
-        crest = np.clip((sz - SEA_Z) * .75 + .42, .06, 2.6)
-        bri = bri * (1 - m) + crest * .95 * m
-    return P.astype(F), bri * env_gain(t) * (1 + glow), glow
+def flat(img, zb, S, color, g, w, c, L0=1.0):
+    d = np.linalg.norm(S.mean(1) - c["eye"], axis=1)
+    b = g * np.exp(-np.maximum(d - c["dist"], 0) / (c["dist"] * 1.1 + 500 * L0))
+    draw_lines(img, zb, S, np.array(color, F) * b[:, None], np.full(len(S), w, F), c, eps=1.2, rel=.004)
 
 
-def kind_gain(t):
-    """船の部位ごとの明るさ"""
-    g = np.ones(12, F)
-    a, b = SC["form"]
-    seg = lambda i: float(ss(t, a + i * BAR - .05, a + i * BAR + .3) - ss(t, a + (i + 1) * BAR - .15, a + (i + 1) * BAR + .25))
-    dim = seg(1) * .55 + seg(2) * .72
-    g[[wd.HULL, wd.EDGE, wd.ROOF, wd.SOFFIT, wd.GLASS, wd.FLOOR]] *= 1 - dim
-    g[wd.SOFFIT] += seg(1) * 1.4
-    g[wd.COLUMN] *= 1 - .45 * seg(1); g[wd.COLUMN] += 2.4 * seg(2)
-    h0, h1 = SC["hard"]
-    on = float(ss(t, h0, h0 + .5) - ss(t, h1 - .2, h1 + .2))
-    g[wd.ROD] = 2.4 * on
-    g[wd.ROOF] += .9 * on
-    g[[wd.HULL]] *= 1 - .45 * on
-    k = float(ss(t, h0 + BAR * .75, h0 + BAR * 1.5) - ss(t, h1 - .2, h1 + .2))
-    g[wd.SUPPORT] = k
-    return g
+def ground(img, zb, t, c, g):
+    flat(img, zb, G["hatch"], (.30, .52, .78), .46 * g, 1.0, c)
+    flat(img, zb, G["shore"], ICE, .95 * g, 1.8, c); flat(img, zb, G["coast"], ICE, .45 * g, 1.2, c, 6)
+    flat(img, zb, G["minor"], (.60, .62, .66), .30 * g, 1.0, c); flat(img, zb, G["road"], (.66, .74, .84), .78 * g, 1.3, c)
+    flat(img, zb, G["rail"], ORG, .60 * g, 1.6, c)
+    flat(img, zb, G["contour"], (.74, .76, .74), .70 * g, 1.0, c, 8)
+    s = np.mod(G["cs"] + G["cv"] * t, G["cl"]) + G["ca"]                    # 車の光（演出）
+    P = np.stack([np.interp(s, G["ps"], G["pp"][:, 0]), np.interp(s, G["ps"], G["pp"][:, 1]), np.full(len(s), 1.0)], 1).astype(F)
+    p = proj(P, c); z = np.maximum(p[:, 2], 1)
+    r = np.clip(1.7 * c["foc"] / z, 1.0, 3.6); b = np.exp(-np.maximum(z - c["dist"], 0) / (c["dist"] + 500)) * g
+    col = np.where((G["cv"] > 0)[:, None], np.array([.95, .97, 1.0], F), np.array([1.0, .80, .60], F)) * (b * np.clip(r * r * 1.5, .9, 9))[:, None]
+    L.grains(len(p), fp(ca(p)), fp(ca(p)), fp(ca(col)), fp(ca(r)), up(np.zeros(len(p), np.uint8)), W, H, fp(img), fp(zb), ctypes.c_float(2.0))
 
 
-T_DEMO = SC["history"][0] + 12 * BEAT                          # 「2026.4 解体工事はじまる」
-
-
-def ship_state(t):
-    s = G["ship"]
-    disp = np.zeros(s.n, F); glow = np.zeros(s.n, F)
-    for i, w in enumerate(WAVES):
-        dt = t - w["t"]
-        if dt <= 0 or dt > 2.4:
-            continue
-        tau = dt - s.dc / 95.0 - s.dl
-        on = tau > 0
-        ta = np.where(on, tau, 0)
-        glow += np.where(on, np.exp(-ta / .30), 0) * dict(hit=1.0, big=.62, kick=.30)[w["k"]]
-        g = ta / .17 * np.exp(1 - ta / .17)
-        part = ((s.h + i * .618034) % 1.0) < w["sp"]
-        disp = np.maximum(disp, np.where(part, w["sA"] * g * s.amp, 0))
-    P = s.pos + s.outd * disp[:, None]
-    kg = kind_gain(t)
-    bri = s.bri * kg[s.kind] * (1 + glow)
-    col = s.col.copy()
-    xray = np.zeros(s.n, np.uint8)
-    f0 = SC["form"][0] + 2 * BAR
-    if f0 - .1 < t < SC["form"][1] + .2:
-        xray[s.kind == wd.COLUMN] = 1
-    # 鋼棒: 梁に沿って流れる光
-    rod = s.kind == wd.ROD
-    if kg[wd.ROD] > 0:
-        ph = np.mod(np.abs(s.pos[rod, 0]) / 13.0 - t * 1.5 + s.pos[rod, 2] * .0, 1.0)
-        bri[rod] = kg[wd.ROD] * (.25 + 1.6 * np.exp(-ph * 5.0))
+def grid(img, zb, c, plane, g):
+    a = np.arange(-60, 61, 10.0); S = []
+    if plane == "xz":
+        for x in a: S.append([(x, 60, 0), (x, 60, 40)])
+        for z in np.arange(0, 41, 10.0): S.append([(-60, 60, z), (60, 60, z)])
     else:
-        bri[rod] = 0
-    # 支保工: 下から組み上がる仮の線。未着手なので点滅させて「検討中」に見せる
-    sup = s.kind == wd.SUPPORT
-    if kg[wd.SUPPORT] > 0:
-        z = s.pos[sup, 2]
-        blink = .55 + .45 * math.cos((t % (2 * BEAT)) / (2 * BEAT) * 2 * math.pi)
-        dash = (np.mod(z * .9 + s.pos[sup, 1] * .9 + s.pos[sup, 0] * .9, 1.0) < .55)
-        bri[sup] = dash * 1.05 * blink * (z < kg[wd.SUPPORT] * 13)
-    else:
-        bri[sup] = 0
-    # 内装: 解体開始の拍で客席の粒が上へ抜ける。以後、本体の殻だけが残る
-    seat = s.cr | (s.kind == wd.FLOOR)
-    td = t - T_DEMO - s.h[seat] * .7
-    pre = float(ss(t, T_DEMO - 3 * BEAT, T_DEMO - .1))
-    go = np.clip(td, 0, 4)
-    P[seat, 2] += 26 * go ** 1.35
-    P[seat, :2] += s.rv[seat, :2] * go[:, None] * 5
-    fade = np.exp(-go * 1.5)
-    on_x = float(t < T_DEMO + 3.5)
-    bri[seat] = s.bri[seat] * (.0 + 1.9 * pre * fade) * on_x
-    xray[seat] = 1 if pre > 0 and on_x else 0
-    # 争点の場面: 左右で色を分ける（どちらも同じ明るさ）。境目は拍で揺れる
-    a, b = SC["sides"]
-    k = float(ss(t, a, a + .45) - ss(t, b - .1, b + .35))
-    if k > 0:
-        ed = 3.2 * math.sin((t - a) / BEAT * math.pi / 2) * math.exp(-((t - a) % (2 * BEAT)) * .8)
-        sd = ss(P[:, 0], ed - 1.0, ed + 1.0)[:, None]            # 画面左が +x になる向きから見ている
-        two = np.array(AMBER, F) * (1 - sd) + np.array([.42, .74, 1.0], F) * sd
-        lum = np.ones((s.n, 1), F)
-        col = col * (1 - k) + two.astype(F) * lum * k
-        seam = np.exp(-((P[:, 0] - ed) / .8) ** 2) * 1.6 * k
-        bri = bri * (1 + seam)
-    return P.astype(F), bri, col, xray
+        for x in a: S += [[(x, -60, -.5), (x, 60, -.5)], [(-60, x, -.5), (60, x, -.5)]]
+    S = np.array(S, F); draw_lines(img, zb, S, np.tile(np.array([.20, .25, .31], F) * g, (len(S), 1)), np.full(len(S), 1.0, F), c)
 
 
-# ---------------------------------------------------------------- 描画
-def render_linear(t, shutter=.5):
-    init()
-    s, e = G["ship"], G["env"]
-    img, zbuf = np.zeros((H, W, 3), F), np.full((H, W), 1e9, F)
-    c0, c1, cm = cam(t - shutter / FPS / 2), cam(t + shutter / FPS / 2), cam(t)
-    # 面
-    m = np.clip(sea_mix(t + .22, e.td) * 1.5, 0, 1) if t < SC["form"][0] or t > SC["now"][0] else np.clip(sea_mix(t - .25, e.td) * 1.2, 0, 1)
-    near = ss(np.hypot(e.tcen[:, 0] - cm["eye"][0], e.tcen[:, 1] - cm["eye"][1]), 22, 62)   # カメラの目の前の家は低くする
-    flat = (1 - m) ** 1.5 * near
-    tri = e.tri.copy(); tri[..., 2] *= flat[:, None]
-    tri = tri[flat > .04]
-    if len(tri):
-        n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
-        ctr = tri.mean(1); vd = cm["eye"] - ctr; dist = np.linalg.norm(vd, axis=1)
-        n *= np.sign((n * vd).sum(1, keepdims=True))
-        lit = np.clip(n @ np.array([.35, .45, .82], F), 0, 1) * .8 + .2
-        col = (lit * np.exp(-dist / 210) * .026 * (.35 + .65 * env_gain(t)))[:, None] * np.array([.42, .62, 1.0], F)
-        L.raster(len(tri), fp(np.ascontiguousarray(proj(tri, cm).reshape(-1, 9))), fp(np.ascontiguousarray(col.astype(F))), W, H, fp(img), fp(zbuf))
-    tri = s.tri
-    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
-    vd = cm["eye"] - tri.mean(1); n *= np.sign((n * vd).sum(1, keepdims=True))
-    lit = np.clip(n @ np.array([.30, .50, .80], F), 0, 1) * .85 + .15
-    k = float(ss(t, SC["sides"][0], SC["sides"][0] + .45) - ss(t, SC["sides"][1] - .1, SC["sides"][1] + .35))
-    base = s.tcol.copy()
-    if k > 0:
-        lu = base.mean(1, keepdims=True); left = (tri.mean(1)[:, :1] > 0)
-        two = np.where(left, np.array([[.42, .74, 1.0]], F), np.array([AMBER], F)) * lu * 1.3
-        base = base * (1 - k) + two * k
-    kg = kind_gain(t)
-    col = base * (lit * .24 * (.35 + .65 * min(1.0, float(kg[wd.EDGE]))))[:, None]
-    L.raster(len(tri), fp(np.ascontiguousarray(proj(tri, cm).reshape(-1, 9))), fp(np.ascontiguousarray(col.astype(F))), W, H, fp(img), fp(zbuf))
-    # 粒
-    h = shutter / FPS / 2
-    for kind in ("env", "ship"):
-        if kind == "env":
-            P0, b, gw = env_state(t - h); P1, _, _ = env_state(t + h)
-            a_ = np.clip(gw * .34, 0, .92)[:, None]; col = wd.COOL * (1 - a_) + np.array([1.0, .62, .25], F) * a_; xr = np.zeros(e.n, np.uint8); sz = .085
-        else:
-            P0, b, col, xr = ship_state(t - h); P1 = ship_state(t + h)[0]; sz = .070
-        p0, p1 = proj(P0, c0), proj(P1, c1)
-        z = np.maximum(p0[:, 2], 1)
-        coc = np.abs(1 / z - 1 / cm["dist"]) * 520
-        rad = np.clip(sz * FOC / z, .75, 4.5) + coc
-        att = np.clip(cm["dist"] / z, .25, 1.9) ** 1.1 * np.exp(-np.maximum(z - cm["dist"], 0) / 230)
-        c = (col * (b * att)[:, None] * (.62 if kind == 'env' else .44)).astype(F)
-        L.grains(len(P0), fp(np.ascontiguousarray(p0)), fp(np.ascontiguousarray(p1)), fp(np.ascontiguousarray(c)),
-                 fp(np.ascontiguousarray(rad.astype(F))), xr.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8)), W, H,
-                 fp(img), fp(zbuf), ctypes.c_float(.9))
-    f = 0.0
-    for w in WAVES:
-        dt = t - w["t"]
-        if 0 <= dt < .5:
-            f += dict(hit=.50, big=.30, kick=.13)[w["k"]] * math.exp(-dt / .09)
-    return img * (1 + f), cm
+T_DEMO = SC["log"][0] + 12 * BEAT
+
+
+def the_ship(img, zb, t, c, nm):
+    s = G["ship"]; cu = cut_at(t); u = t - cu[0] * BEAT
+    solid = nm != "method"
+    q = view(s.tri.reshape(-1, 3), c).reshape(-1, 3, 3); n = np.cross(s.tri[:, 1] - s.tri[:, 0], s.tri[:, 2] - s.tri[:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
+    lit = np.abs(n @ np.array([.30, .52, .80], F))
+    col = np.array([.030, .032, .037], F) + (lit * s.tc)[:, None] * np.array([.062, .062, .064], F)
+    if solid:
+        p = ca(scr(q, c).reshape(-1, 9)); L.raster(len(p), fp(p), fp(ca(col)), W, H, fp(img), fp(zb))
+    K = s.kind; mid = s.seg.mean(1); b = s.bri.copy(); w = s.w * (1.0 if c["dist"] > 350 and c["foc"] < 2000 else 1.25); xr = np.zeros(len(b), np.uint8)
+    if c["dist"] > 350 and c["foc"] < 2000: b[np.isin(K, (sp.ROOF, sp.HULL, sp.SOFFIT, sp.GLASS))] *= .45
+    C = np.tile(np.array([.96, .95, .90], F), (len(b), 1))
+    b[np.isin(K, (sp.ROD, sp.SUPPORT, sp.FLOOR))] = 0
+    if nm == "id":                                                       # 長手方向に走査して描き上げる
+        fr = -38 + 80 * min(1.2, u / 1.5); b *= (mid[:, 0] < fr); hot = np.exp(-np.maximum(fr - mid[:, 0], 0) / 2.2)
+        C += (np.array(ORG, F) - C) * hot[:, None]; b = b + (b > 0) * hot * .5
+    if nm == "form":
+        j = min(2, int((t - SC["form"][0]) / BAR + 1e-6))
+        if j == 1:
+            m = (np.isin(K, (sp.EDGE, sp.SOFFIT, sp.HULL)) & (mid[:, 0] > sp.CX)); b[~m] *= .45; b[m & (K == sp.EDGE)] = 1
+        if j == 2:
+            m = K == sp.COLUMN; b[~m] *= .38; xr[m] = 1; C[m] = ORG
+            k = np.floor((np.arctan2(mid[:, 1], mid[:, 0]) + np.pi) / (np.pi / 2)); o = np.array([0, 1, 2, 3])[np.clip(k, 0, 3).astype(int)]
+            b[m] *= (u > .08 + o[m] * BEAT * .5)
+    if nm == "split":
+        left = mid[:, 0] < 0; C[left] = ICE; C[~left] = SAND
+        a = (t - SC["split"][0]) / BEAT; b[left] *= .30 + .85 * float(ss(a, 1.4, 1.8)); b[~left] *= .30 + .85 * float(ss(a, 3.4, 3.8))
+    if nm == "method":
+        b[np.isin(K, (sp.HULL, sp.ROOF, sp.DETAIL))] *= .55; b[mid[:, 1] > 6] *= .45
+        a = t - SC["method"][0]; m = K == sp.ROD
+        ph = np.mod(np.abs(mid[m, 0]) / 15 - a * 1.1, 1.0); b[m] = float(ss(a, .2, .7)) * (.34 + .95 * np.exp(-ph * 4)); C[m] = ORG
+        m = K == sp.SUPPORT; on = float(ss(a, BAR, BAR * 1.9)); bl = .62 + .38 * math.cos(a / BEAT * math.pi)
+        idx = np.arange(m.sum()); b[m] = s.bri[m] * (idx % 2 == 0) * bl * (mid[m, 2] < on * 14) * .95; C[m] = ICE
+    if cu[0] and nm != "id":
+        b *= (h01(len(b), 3) < .35 + u / .22)
+    draw_lines(img, zb, s.seg, C * np.minimum(b, 1.15)[:, None], w, c, xr, eps=.22, rel=.0008)
+    if nm == "log":                                                      # 客席 = 内装だけが先に外される
+        a = t - T_DEMO; pre = float(ss(a, -2.6 * BEAT, -.2)); go = np.clip(a - s.sh * .55, 0, 4)
+        if pre > 0 and a < 3.2:
+            P = s.seat + np.stack([s.sr[:, 0] * go * 4, s.sr[:, 1] * go * 4, 20 * go ** 1.3], 1).astype(F)
+            p = proj(P, c); v = pre * np.exp(-go * 1.3)
+            L.grains(len(p), fp(ca(p)), fp(ca(p)), fp(ca(np.array(ORG, F) * (v * 6.5)[:, None])), fp(np.full(len(p), 2.3, F)), up(np.ones(len(p), np.uint8)), W, H, fp(img), fp(zb), ctypes.c_float(.5))
 
 
 @lru_cache(1)
-def backdrop():
-    y, x = np.mgrid[0:H, 0:W].astype(F)
-    v = y / H
-    top, bot = np.array([.0030, .0050, .0110], F), np.array([.0100, .0165, .0330], F)
-    b = top + (bot - top) * (np.exp(-((v - .60) / .22) ** 2))[..., None]
-    return b
+def back():
+    y = np.linspace(0, 1, H, dtype=F)[:, None, None]
+    return np.array([.012, .016, .026], F) + np.array([.004, .010, .022], F) * np.exp(-((y - .5) / .3) ** 2) + np.zeros((H, W, 3), F)
+
+
+def render3d(t):
+    init(); nm = scene(t); c = cam(t)
+    img, zb = back().copy(), np.full((H, W), 1e9, F)
+    g = dict(hook=1.0, id=.52, form=0, log=.80, split=.34, method=.26, court=.95, last=1.0)[nm]
+    if nm == "form":
+        grid(img, zb, c, "xy" if cut_at(t)[0] == 24 else "xz", 1.0)
+    else:
+        if nm == "court": g *= 1 - .25 * float(ss(t - SC["court"][0], .6, 1.6))
+        city(img, zb, t, c, g); ground(img, zb, t, c, g)
+    the_ship(img, zb, t, c, nm)
+    return img, c, nm
 
 
 @lru_cache(1)
-def vignette():
+def lens():
     y, x = np.mgrid[0:H, 0:W].astype(F)
-    return (1 - .42 * np.clip(((x / W - .5) / .62) ** 2 + ((y / H - .55) / .72) ** 2, 0, 1))[..., None]
+    v = 1 - .38 * np.clip(((x / W - .5) / .66) ** 2 + ((y / H - .56) / .70) ** 2, 0, 1)
+    s = np.where((np.arange(H) % 4) < 2, 1.0, .90).astype(F)[:, None]
+    return (v * s)[..., None]
 
 
-def grade(lin, i):
-    lin = lin + backdrop()
-    sm = lin[: H // 4 * 4, : W // 4 * 4].reshape(H // 4, 4, W // 4, 4, 3).mean((1, 3))
-    bl = np.zeros_like(sm)
-    for sg, wt in ((1.4, .20), (5, .13), (18, .11)):
-        bl += wt * np.stack([gaussian_filter(sm[..., q], sg) for q in range(3)], -1)
-    bl = np.stack([zoom(bl[..., q], 4, order=1) for q in range(3)], -1)
-    x = (lin + bl) * vignette()
-    m = x.max(-1, keepdims=True) + 1e-6                          # 色相を保つトーンマップ。強い所だけ白へ
-    y = 1 - np.exp(-1.35 * m)
-    x = x / m * y
-    x = x + (y - x) * (.42 * np.clip((m - 1.1) / 3.2, 0, 1))
-    x = np.clip(x, 0, 1) ** (1 / 2.2)
-    rng = np.random.default_rng(1000 + i)
-    return (x + rng.normal(0, .010, (H, W, 1)).astype(F)).astype(F)
+def post(img, t, i):
+    sm = img.reshape(H // 4, 4, W // 4, 4, 3).mean((1, 3)); bl = np.stack([gaussian_filter(sm[..., q], 2.6) * .30 + gaussian_filter(sm[..., q], 9) * .16 for q in range(3)], -1)
+    img = img * 1.22 + np.stack([zoom(bl[..., q], 4, order=1) for q in range(3)], -1)
+    # カットの瞬間だけ、走査線のずれと色ずれ
+    u = t - cut_at(t)[0] * BEAT; r = np.random.default_rng([3, i])
+    k = max(0.0, 1 - u / .20) if t > .2 else 0.0
+    dx = 1 + int(round(k * 9)); out = img.copy(); out[:, dx:, 0] = img[:, :-dx, 0]; out[:, :-dx, 2] = img[:, dx:, 2]
+    if k > 0:
+        for _ in range(int(4 + 16 * k)):
+            y = int(r.integers(0, H - 20)); h = int(r.integers(4, 90)); out[y:y + h] = np.roll(out[y:y + h], int(r.normal(0, 150 * k)), 1) * (1 + .5 * k)
+    return (out * lens() + r.normal(0, .009, (H, W, 1)).astype(F)).astype(F)
 
 
 # ---------------------------------------------------------------- 文字
-FN = {"b": "ZenKakuGothicNew_900Black.ttf", "m": "ZenKakuGothicNew_700Bold.ttf",
-      "n": "BarlowCondensed_700Bold.ttf", "s": "BarlowCondensed_600SemiBold.ttf"}
+FN = {"j": "IBMPlexSansJP_700Bold.ttf", "m": "IBMPlexMono_500Medium.ttf", "s": "IBMPlexMono_600SemiBold.ttf"}
 
 
 @lru_cache(None)
-def font(k, px):
-    return ImageFont.truetype(os.path.join(HERE, "fonts", FN[k]), px)
+def font(k, px): return ImageFont.truetype(os.path.join(HERE, "fonts", FN[k]), px)
 
 
-@lru_cache(512)
-def glyphs(txt, k, px, tr=0.0):
-    """文字列 → アルファ(float)。約物の空きは詰める"""
+@lru_cache(4096)
+def layout(txt, k, px, tr):
     f = font(k, px); x, xs = 0.0, []
     for i, ch in enumerate(txt):
-        adv = f.getlength(ch)
-        if k in "bm" and ch in "「（":
-            x -= px * (.42 if i else .46); xs.append(x); x += adv
-        elif k in "bm" and ch in "」、。）" and i < len(txt) - 1:
-            xs.append(x); x += adv - px * .40
-        elif ch == "　":
-            xs.append(x); x += adv * .5
-        else:
-            xs.append(x); x += adv
+        a = f.getlength(ch)
+        if k == "j" and ch in "「（": x -= px * .44; xs.append(x); x += a
+        elif k == "j" and ch in "」、。）" and i < len(txt) - 1: xs.append(x); x += a - px * .42
+        elif ch == "　": xs.append(x); x += a * .55
+        else: xs.append(x); x += a
         x += tr * px
-    asc, desc = f.getmetrics()
-    pad = 8
-    im = Image.new("L", (int(x) + pad * 2 + 4, asc + desc + pad * 2), 0)
-    d = ImageDraw.Draw(im)
-    for ch, xx in zip(txt, xs):
-        d.text((pad + xx, pad), ch, fill=255, font=f)
-    return np.asarray(im, F) / 255.0, pad, asc
+    w = x - tr * px
+    if k == "j" and txt and txt[-1] in "。、」": w -= px * .42
+    return tuple(xs), w
 
 
-def put(img, txt, x, y, px, k="b", col=WHITE, al=1.0, tr=0.0, align="l", wipe=1.0, dy=0.0):
-    """y はベースライン。wipe<1 で下からせり上がる(マスクつき)"""
-    if al <= .003 or wipe <= .003:
-        return 0
-    g, pad, asc = glyphs(txt, k, px, tr)
-    gw = g.shape[1] - 2 * pad
-    x0 = int(round(x - (gw if align == "r" else gw / 2 if align == "c" else 0))) - pad
-    off = int(round((1 - wipe) * px * 1.05))
-    y0 = int(round(y + dy)) - asc - pad
-    a = g
-    if off:
-        a = np.zeros_like(g)
-        if off < g.shape[0]:
-            a[off:] = g[: g.shape[0] - off]
-    ya, yb, xa, xb = max(0, y0), min(H, y0 + g.shape[0]), max(0, x0), min(W, x0 + g.shape[1])
-    if ya >= yb or xa >= xb:
-        return gw
-    A = a[ya - y0: yb - y0, xa - x0: xb - x0, None] * al
-    img[ya:yb, xa:xb] += (np.array(col, F) - img[ya:yb, xa:xb]) * A
-    return gw
+@lru_cache(4096)
+def glyph(ch, k, px):
+    f = font(k, px); a, d = f.getmetrics(); im = Image.new("L", (int(f.getlength(ch)) + 9, a + d + 8), 0)
+    ImageDraw.Draw(im).text((4, 4), ch, fill=255, font=f)
+    return np.asarray(im, F) / 255, a
 
 
-def line(img, a, b, w, col, al):
+def blit(img, g, x, y, col, al):
+    x, y = int(round(x)), int(round(y)); a, b = max(0, y), min(H, y + g.shape[0]); p, q = max(0, x), min(W, x + g.shape[1])
+    if a < b and p < q:
+        s = img[a:b, p:q]; s += (np.array(col, F) - s) * (g[a - y:b - y, p - x:q - x, None] * al)
+
+
+def rect(img, x0, y0, x1, y1, col, al=1.0):
+    a, b, p, q = max(0, int(y0)), min(H, int(y1)), max(0, int(x0)), min(W, int(x1))
+    if a < b and p < q and al > 0: s = img[a:b, p:q]; s += (np.array(col, F) - s) * al
+
+
+SCR = "0123456789ABCDEFGHKLMNPRSTVXYZ/<>+-"
+
+
+def text(img, txt, x, y, px, k="m", col=WHITE, al=1.0, tr=0.0, align="l", u=9.0, cps=60.0, seed=0):
+    """y はベースライン。u=出始めてからの秒。英数字は解読、日本語は1字ずつ現れて先頭に四角のカーソル"""
+    if al <= .003 or u <= 0: return 0
+    xs, w = layout(txt, k, px, tr); x -= w if align == "r" else w / 2 if align == "c" else 0
+    n = u * cps; r = np.random.default_rng([11, seed, int(u * 30)])
+    for i, ch in enumerate(txt):
+        if ch in " 　" or i > n: continue
+        lead = n - i
+        if k == "j":
+            if lead < 1.6: rect(img, x + xs[i] + 2, y - px * .82, x + xs[i] + px * .9, y + px * .08, col, al * .9); continue
+        elif lead < 5: ch = SCR[int(r.integers(len(SCR)))]
+        g, a = glyph(ch, k, px); blit(img, g, x + xs[i] - 4, y - a - 4, col, al)
+    return w
+
+
+def line(img, a, b, w, col, al=1.0):
     if al > .003:
-        c = np.array(col, F)
-        L.aaline(*(ctypes.c_float(float(v)) for v in (a[0], a[1], b[0], b[1], w)), fp(c), ctypes.c_float(al), W, H, fp(img))
+        c = np.array(col, F); L.aaline(*(ctypes.c_float(float(v)) for v in (a[0], a[1], b[0], b[1], w)), fp(c), ctypes.c_float(al), W, H, fp(img))
 
 
-@lru_cache(64)
-def scrim_mask(y0, y1, soft):
-    y = np.arange(H, dtype=F)
-    m = np.clip((y - y0 + soft) / soft, 0, 1) * np.clip((y1 + soft - y) / soft, 0, 1)
-    return (m * m * (3 - 2 * m))[:, None, None]
-
-
-def scrim(img, y0, y1, al, soft=300):
-    img *= 1 - scrim_mask(y0, y1, soft) * al
-
-
-class S:
-    """場面の中での経過秒 → 出入りの係数"""
-    def __init__(self, t, name):
-        self.a, self.b = SC[name]; self.t = t; self.u = t - self.a
-        self.live = self.a - .02 <= t < self.b
-
-    def i(self, d=0.0, n=.5):
-        return float(eo((self.u - d) / n))
-
-    def out(self, n=.2):
-        return float(np.clip((self.b - self.t) / n, 0, 1))
-
-
-def overlay(img, t, c):
-    D = TOPIC
-    s = S(t, "hook")
-    if s.live:
-        o = s.out(); d = D["hook"]
-        scrim(img, -400, 820, .50 * o)
-        put(img, d["kicker"], 102, 330, 42, "m", AMBER, o, .04)
-        put(img, d["a"][0], 100, 450, 92, "b", WHITE, o)
-        put(img, d["a"][1], 100, 566, 92, "b", WHITE, o)
-        put(img, d["b"][0], 100, 706, 92, "b", AMBER, o, wipe=s.i(4 * BEAT - .06))
-        put(img, d["b"][1], 100, 822, 92, "b", AMBER, o, wipe=s.i(4 * BEAT + .04))
-    s = S(t, "title")
-    if s.live:
-        o = s.out(); d = D["title"]
-        scrim(img, -400, 660, .42 * o)
-        put(img, d["sub"], 104, 366, 56, "m", WHITE, o, .03, wipe=s.i(.22))
-        put(img, d["main"], 96, 540, 176, "b", AMBER, o, wipe=s.i(.05, .6))
-        line(img, (104, 590), (104 + 872 * s.i(.35, .8), 590), 3, WHITE, .75 * o)
-        put(img, d["meta"], 104, 660, 46, "m", WHITE, o, .02, wipe=s.i(.5))
-    s = S(t, "form")
-    if s.live:
-        j = min(2, int(s.u / BAR + 1e-6)); u = s.u - j * BAR; d = D["form"][j]
-        i = lambda dl=0., n=.45: float(eo((u - dl) / n))
-        o = min(1.0, float(np.clip((BAR - u) / .14, 0, 1)))
-        scrim(img, -400, 600, .42)
-        v = float(d["num"]) * min(1.0, i(.02, .7) * 1.0005)
-        txt = f"{v:.1f}" if "." in d["num"] else f"{int(round(v))}"
-        px = 96 + (put(img, d["pre"], 100, 560, 104, "b", WHITE, o, wipe=i(0, .35)) + 14 if "pre" in d else 0)
-        w = put(img, txt, px, 560, 300, "n", WHITE, o, wipe=i(0, .35))
-        put(img, d["unit"], px + w + 22, 560, 112, "b" if d["unit"] == "本" else "n", WHITE, o, wipe=i(.05))
-        put(img, d["label"], 104, 316, 52, "m", AMBER, o, .02, wipe=i(.06))
-        P = lambda *p: proj(np.array(p, F), c)
-        if j == 0:
-            k = i(.05, .8)
-            a, m, b = P(-36.4, 22, 23.4), P(0, 22, 23.4), P(36.4, 22, 23.4)
-            a, b = m + (a - m) * k, m + (b - m) * k
-            line(img, a, b, 4, AMBER, .95 * o)
-            for q in (a, b):
-                line(img, (q[0], q[1] - 20), (q[0], q[1] + 20), 4, AMBER, .95 * o)
-        elif j == 1:
-            k = i(.15, .8)
-            a, b = P(13.4, 22, .4), P(13.4 + 23 * k, 22, .4)
-            line(img, a, b, 5, AMBER, .95 * o)
-            top = P(13.4 + 23 * k, 21.0, float(wd.zb(np.array(min(1, (13.4 + 23 * k) / 36.4)))))
-            line(img, b, top, 2.5, AMBER, .8 * o)
-            line(img, (a[0], a[1] - 18), (a[0], a[1] + 18), 5, AMBER, .95 * o)
+def plates(img, parts, x, y, px, u, cps=34.0):
+    """部分ごとに白い板に黒文字(1) / 白文字(0)"""
+    for tx, inv in parts:
+        w = layout(tx, "j", px, .01)[1]
+        if inv:
+            k = eo(u / .28); rect(img, x, y - px * .98, x + (w + px * .34) * k, y + px * .24, (.95, .935, .90), 1.0 if u > 0 else 0)
+            if u > .06: text(img, tx, x + px * .17, y, px, "j", (.03, .035, .05), 1, .01, u=u - .06, cps=cps * 2)
+            x += w + px * .46
         else:
-            for n, (sx, sy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
-                q = P(18 * sx, 26.5 * sy, 0)
-                k = i(.08 + n * BEAT * .5, .35)
-                put(img, str(n + 1), q[0], q[1] + 104, 92, "n", WHITE, o * min(1, k * 1.2), align="c", dy=(1 - k) * 26)
-    s = S(t, "history")
-    if s.live:
-        o = s.out()
-        scrim(img, -400, 890, .58 * o)
-        ev = D["history"]; cur = max([n for n, e in enumerate(ev) if s.u >= e["beat"] * BEAT - .05] + [0])
-        for n, e in enumerate(ev):
-            u = s.u - e["beat"] * BEAT
-            if u < -.05:
-                continue
-            k = float(eo((u + .05) / .4)); y = 338 + n * 104
-            hot = 1.0 if n == cur else 0.0
-            if cur > n:
-                hot = 1 - float(ss(s.u - ev[n + 1]["beat"] * BEAT, 0, .25))
-            al = o * (.60 + .40 * hot)
-            red = n == 4
-            put(img, e["y"], 100, y, 78, "n", (REDC if red else AMBER) if hot > .5 else WHITE, al, wipe=k)
-            put(img, e["t"], 316, y - 5, 46, "b", WHITE, al, wipe=float(eo((u - .02) / .4)))
-            line(img, (100, y + 26), (100 + 880 * k, y + 26), 1.6, WHITE, .22 * o)
-    s = S(t, "sides")
-    if s.live:
-        o = s.out(); d = D["sides"]
-        scrim(img, -400, 790, .52 * o)
-        put(img, d["head"], 96, 372, 106, "b", WHITE, o, wipe=s.i(0))
-        for x, q, col, dl in ((100, d["left"], SKY, BEAT * 2), (560, d["right"], AMBER, BEAT * 4)):
-            k = s.i(dl)
-            line(img, (x, 440), (x + 410 * k, 440), 5, col, o * min(1, k * 2))
-            put(img, q["name"], x, 512, 52, "b", col, o, wipe=k)
-            for r, tx in enumerate(q["t"]):
-                put(img, tx, x, 588 + r * 62, 45, "m", WHITE, o, wipe=s.i(dl + .10 + r * .07))
-        scrim(img, 1540, 2400, .55 * o * s.i(BEAT * 6), 200)
-        put(img, d["foot"], 100, 1540, 41, "m", WHITE, o * s.i(BEAT * 6))
-    s = S(t, "hard")
-    if s.live:
-        o = s.out(); d = D["hard"]
-        scrim(img, -400, 700, .52 * o)
-        put(img, d["head"], 96, 372, 102, "b", WHITE, o, wipe=s.i(0))
-        for r, tx in enumerate(d["t"]):
-            put(img, tx, 100, 474 + r * 74, 50, "m", WHITE, o, wipe=s.i(BEAT * (1 + r * 2.6)))
-        k = s.i(BAR * 1.1)
-        q = proj(np.array([33.5, 18.2, 3.0], F), c)
-        if k > .01:
-            scrim(img, 1460, 2400, .55 * o * k, 260)
-            put(img, d["tag"], 100, 1490, 46, "b", SKY, o * k)
-            w = put(img, d["tag2"], 100, 1550, 40, "m", WHITE, o * k)
-            line(img, (100, 1428), (100 + 360 * k, 1428), 3, SKY, o * k)
-            line(img, (100 + 360 * k, 1428), (100 + 360 * k + (q[0] - 460) * k * .9, 1428 + (q[1] - 1428) * k * .9), 3, SKY, .9 * o * k)
-        put(img, d["foot"], 100, 1628, 42, "m", AMBER, o * s.i(BAR * 2))
-    s = S(t, "now")
-    if s.live:
-        o = s.out(); d = D["now"]
-        scrim(img, -400, 980, .52 * o)
-        put(img, d["kicker"], 102, 322, 46, "m", AMBER, o, .02, wipe=s.i(0))
-        put(img, d["head"][0], 98, 440, 96, "b", WHITE, o, wipe=s.i(.08))
-        put(img, d["head"][1], 98, 556, 96, "b", WHITE, o, wipe=s.i(.18))
-        k = s.i(BAR, .5)
-        put(img, d["label"], 104, 682, 46, "m", AMBER, o, .02, wipe=s.i(BAR - .1))
-        put(img, d["date"], 96, 890, 246, "n", WHITE, o, wipe=k)
-        put(img, d["foot"], 104, 972, 44, "m", WHITE, o, wipe=s.i(BAR * 2))
-    s = S(t, "last")
-    if s.live:
-        o = float(np.clip((DUR - t) / .5, 0, 1)) ** .7; d = D["last"]
-        scrim(img, -400, 620, .42 * o)
-        put(img, d["head"], 96, 420, 112, "b", WHITE, o, wipe=s.i(.05, .6))
-        put(img, d["q"], 102, 540, 66, "m", AMBER, o, wipe=s.i(BEAT * 4))
-        k = s.i(BEAT * 2, .8)
-        scrim(img, 1380, 2400, .66 * o * k, 300)
-        for r, tx in enumerate(d["src"]):
-            put(img, tx, 100, 1370 + r * 54 + (10 if r else 0), 30 if r else 36, "m", WHITE, o * k * (.95 if r else 1))
-        if o < 1:
-            img *= .25 + .75 * o
+            text(img, tx, x, y, px, "j", WHITE, 1, .01, u=u, cps=cps); x += w + px * .16
+        u -= len(tx) / cps * .7
 
 
-def frame(i, t=None):
-    t = i / FPS if t is None else t
-    lin, c = render_linear(t)
-    img = grade(lin, i).copy(order="C")
-    overlay(img, t, c)
+def shade(img, y0, y1, al, soft=120):
+    y = np.arange(H, dtype=F); m = np.clip((y - y0 + soft) / soft, 0, 1) * np.clip((y1 + soft - y) / soft, 0, 1)
+    img *= 1 - (m * m * (3 - 2 * m))[:, None, None] * al
+
+
+def bracket(img, x0, y0, x1, y1, col, al, n=26, w=3):
+    for x, sx in ((x0, 1), (x1, -1)):
+        for y, sy in ((y0, 1), (y1, -1)): line(img, (x, y), (x + sx * n, y), w, col, al); line(img, (x, y), (x, y + sy * n), w, col, al)
+
+
+# ---------------------------------------------------------------- 画面
+def hud(img, t, i, c, nm):
+    X0, X1 = 60, 1020; b = t / BEAT; u0 = 9 if t < 1 else 9
+    shade(img, -200, 380, .50, 200); shade(img, 1600, 2200, .38, 150)
+    P = D["pref"]
+    text(img, f"PREF.{P['code']}", X0, 262, 26, "m", GREY); text(img, P["en"], X0 - 3, 326, 70, "s", (.80, .90, 1.0))
+    text(img, P["city"] + " / JP", X0, 368, 26, "m", GREY)
+    # 右上の日付: 場面が扱っている時点を指す
+    day, du = D["as_of"], 9.0
+    if nm == "id": day, du = "1964-08-10", t - SC["id"][0]
+    if nm == "log":
+        e = [q for q in D["log"] if (t - SC["log"][0]) / BEAT >= q["beat"] - .01][-1]; day, du = e["clock"], t - SC["log"][0] - e["beat"] * BEAT
+    if nm in ("form", "split", "court") and t - SC[nm][0] < .4: du = t - SC[nm][0]
+    text(img, "DATE", X1, 262, 26, "m", GREY, align="r"); text(img, day, X1, 320, 58, "s", WHITE, align="r", u=du, cps=40, seed=1)
+    text(img, f"FR {i:06d} / {NF:06d}", X1, 362, 26, "m", GREY, align="r")
+    no = [k for k, _ in D["agenda"]]; k = no.index(nm) + 1 if nm in no else 0
+    lab = dict(hook="OVERVIEW", id="IDENTIFY", form="GEOMETRY", log="TIMELINE", split="ISSUE", method="METHOD", court="COURT", last="OPEN QUESTION")[nm]
+    uu = t - SC[nm][0] if t > .5 else 9
+    text(img, f"{k:02d}/{len(no):02d} {lab}" if k else lab, X1, 420, 30, "s", ORG, align="r", u=uu, seed=2)
+    text(img, f"{D['obj']['lat']:.4f} N {D['obj']['lon']:.4f} E", X1, 458, 26, "m", (.74, .78, .82), align="r")
+    text(img, f"HDG {c['hdg']:05.1f}", X1, 494, 26, "m", (.74, .78, .82), align="r")
+    if nm in ("hook", "last", "court"): text(img, f"BLDG {G['near']} IN 300 M", X1, 530, 26, "m", (.74, .78, .82), align="r")
+    # 左の高度計: 仮想カメラの高さ
+    if nm in ("hook", "id", "log", "last"):
+        top = 1000 if c["alt"] > 330 else 200 if c["alt"] < 130 else 400; y0, y1 = 1380, 1070
+        yp = y0 + (y1 - y0) * min(1.04, c["alt"] / top)
+        for q in range(0, 5):
+            y = y0 + (y1 - y0) * q / 4
+            if -14 < yp - y < 44: continue
+            line(img, (X0 - 22, y), (X0 - 6, y), 2, GREY, .8); text(img, f"{int(top * q / 4)}" if q else "0 GL", X0, y + 8, 22, "m", GREY, .85)
+        y = yp; line(img, (X0 - 26, y), (X0 + 62, y), 3, ORG); text(img, f"ALT {c['alt']:06.1f} M", X0, y - 12, 26, "s", ORG)
+    # 左下: 進行表
+    if nm not in ("last", "log", "court"):
+        y = 1540; text(img, "BRIEFING", X0, y - 6, 24, "m", GREY); line(img, (X0, y + 8), (X0 + 420, y + 8), 1.4, GREY, .6)
+        for q, (key, ja) in enumerate(D["agenda"]):
+            cx, cy = X0 + (q % 2) * 226, y + 46 + (q // 2) * 40; now = key == nm; done = ORDER.index(key) < ORDER.index(nm)
+            cc = ORG if now else (.40, .43, .47) if done else (.72, .75, .79)
+            if now: rect(img, cx - 12, cy - 24, cx - 7, cy + 6, ORG)
+            text(img, f"{q + 1:02d}", cx, cy, 26, "s", cc); text(img, ja, cx + 44, cy, 27, "j", cc)
+
+
+def caption(img, t):
+    b = t / BEAT
+    for a, z, tx in D["caption"]:
+        if a <= b < z:
+            u = (b - a) * BEAT; w = layout(tx, "j", 46, 0)[1]; k = eo(u / .22); x, y = 60, dict(log=1600, court=1650).get(scene(t), 1462)
+            rect(img, x, y - 58, x + (w + 48) * k, y + 24, (.075, .085, .105), .92); rect(img, x, y - 58, x + 6, y + 24, ORG)
+            text(img, tx, x + 26, y, 46, "j", WHITE, u=u - .08, cps=42)
+
+
+def dim(img, a, b, col=ORG, w=3.5, k=1.0, tick=20):
+    m = (a + b) / 2; a, b = m + (a - m) * k, m + (b - m) * k; d = b[:2] - a[:2]; n = np.array([-d[1], d[0]]) / (np.hypot(*d) + 1e-6)
+    line(img, a, b, w, col)
+    for q in (a, b): line(img, q[:2] - n * tick, q[:2] + n * tick, w, col)
+
+
+def ship_box(c):
+    v = np.array([(x, y, z) for x in (-37, 37) for y in (-29, 29) for z in (0, 20)], F); p = proj(v, c)
+    return p[:, 0].min() - 16, p[:, 1].min() - 16, p[:, 0].max() + 16, p[:, 1].max() + 16
+
+
+def overlay(img, t, i, c, nm):
+    hud(img, t, i, c, nm); a = t - SC[nm][0]; P = lambda *p: proj(np.array(p, F), c)
+    if nm == "hook":
+        shade(img, 600, 900, .58, 150); h = D["hook"]
+        plates(img, h["a"], 60, 690, 88, 9 if t < 2 * BAR else 0); plates(img, h["b"], 60, 822, 88, 9)
+        if a > 4 * BEAT: plates(img, h["c"], 60, 954, 72, a - 4 * BEAT)
+        x0, y0, x1, y1 = ship_box(c); e = eo((a % BAR) / .35); g = 60 * (1 - e) if t > .3 else 0
+        bracket(img, x0 - g, y0 - g, x1 + g, y1 + g, ORG, 1.0); text(img, "TARGET", x1 + 12, y0 + 18, 24, "s", ORG)
+    if nm == "id":
+        d = D["id"]; shade(img, 560, 900, .42, 130)
+        text(img, d["tag"], 60, 612, 44, "j", (.80, .84, .88), u=a - .1, cps=30); plates(img, [[d["name"], 1]], 60, 742, 112, a - .3)
+        for r, (k, v) in enumerate(d["rows"]):
+            y = 826 + r * 58; u = a - .8 - r * .18
+            text(img, k, 62, y, 32, "j", ORG, u=u); text(img, v, 166, y, 40, "j", WHITE, u=u - .05, cps=40)
+    if nm == "form":
+        j = min(2, int(a / BAR + 1e-6)); u = a - j * BAR; d = D["form"][j]; e = lambda dl, n=.6: eo((u - dl) / n)
+        text(img, d["k"], 62, 612, 50, "j", ORG, u=u, cps=30); x = 60
+        if d["pre"]: x += text(img, d["pre"], x, 800, 58, "j", WHITE, u=u) + 14
+        v = float(d["num"]) * min(1, e(.02, .7) * 1.0005); w = text(img, f"{v:.1f}" if "." in d["num"] else f"{round(v)}", x, 800, 210, "s", WHITE, tr=-.05)
+        text(img, d["unit"], x + w + 22, 800, 84, "j", WHITE, u=u)
+        if j == 0:
+            dim(img, P(-36.4, 0, 25), P(36.4, 0, 25), k=e(.05, .8)); q0, q1 = P(41, 0, 0), P(41, 0, 19.9); dim(img, q0, q1, (.80, .84, .88), 2.5, e(.4), 12)
+            text(img, "19.9 m", q1[0] + 16, q1[1] - 22, 34, "s", (.80, .84, .88), align="r", u=u - .5)
+            for sx in (-1, 1): q = P(sx * sp.CX, 0, 0); line(img, q, q + np.array([0, 60, 0]), 2, GREY, e(.5))
+            dim(img, P(-sp.CX, 0, 0) + np.array([0, 60, 0]), P(sp.CX, 0, 0) + np.array([0, 60, 0]), (.80, .84, .88), 2.5, e(.6), 12)
+            text(img, "SPAN 39.8 m", 540, P(0, 0, 0)[1] + 108, 34, "s", (.80, .84, .88), align="c", u=u - .7)
+        if j == 1:
+            s = np.linspace(sp.CX / 34.4, 1, 24); s = s[: max(2, int(24 * e(.1, .8)))]; q = proj(sp.hull(s, 0, -1) - np.array([0, 2.2, 1.6]), c)
+            for m in range(len(q) - 1): line(img, q[m], q[m + 1], 5, ORG)
+            for m in (0, -1): line(img, q[m][:2] - [0, 20], q[m][:2] + [0, 20], 4, ORG)
+        if j == 2:
+            for n, (sx, sy) in enumerate(((-1, -1), (1, -1), (1, 1), (-1, 1))):
+                q = P(sx * (sp.CX + 9.5), sy * 28, 0); k = u - .08 - n * BEAT * .5
+                if k > 0: text(img, str(n + 1), q[0], q[1] + 26, 72, "s", WHITE, align="c")
+    if nm == "log":
+        shade(img, 560, 1000, .60, 120); cur = max([n for n, e in enumerate(D["log"]) if a >= e["beat"] * BEAT - .02] + [0])
+        for n, e in enumerate(D["log"]):
+            u = a - e["beat"] * BEAT; y = 620 + n * 76
+            if u < -.02: continue
+            hot = n == cur; al = 1.0 if hot else .62
+            if hot: rect(img, 60, y - 48, 60 + 960 * eo(u / .25), y + 18, (.16, .075, .04), .85); rect(img, 60, y - 48, 66, y + 18, ORG)
+            text(img, e["d"], 84, y, 40, "s", ORG if hot else WHITE, al, u=u + .02, cps=60, seed=n); text(img, e["t"], 276, y, 43, "j", WHITE, al, u=u - .04, cps=48)
+    if nm == "split":
+        shade(img, 560, 900, .5, 120); d = D["split"]; plates(img, [[d["head"], 0]], 60, 636, 82, a)
+        for x, q, col, dl in ((60, d["a"], ICE, 1.4), (556, d["b"], SAND, 3.4)):
+            u = a - dl * BEAT
+            if u <= 0: continue
+            rect(img, x, 682, x + (layout(q["name"], "j", 44, 0)[1] + 32) * eo(u / .25), 744, col); text(img, q["name"], x + 16, 730, 44, "j", (.03, .035, .05), u=u)
+            for r, tx in enumerate(q["t"]): text(img, tx, x, 806 + r * 60, 45, "j", WHITE, u=u - .15 - r * .16, cps=40)
+        q = P(0, 0, 9)[0]; line(img, (q, 930), (q, 930 + 440 * eo(a / .6)), 2, WHITE, .55)
+    if nm == "method":
+        shade(img, 560, 800, .5, 120); d = D["method"]; plates(img, [[d["head"], 0]], 60, 636, 82, a)
+        for r, (k, v) in enumerate(d["rows"]):
+            y = 712 + r * 62; u = a - BEAT * (5 + r * 2); w = layout(k, "j", 36, 0)[1]; text(img, k, 62, y, 36, "j", ORG, u=u); text(img, v, 262, y, 44, "j", WHITE, u=u - .05)
+        q = P(*(sp.hull(.72, .60, -1) - np.array([0, .3, 0]))); u = a - BEAT * 1.2
+        if u > 0:
+            e = np.array([q[0] - 70, 868]); line(img, q, q[:2] + (e - q[:2]) * eo(u / .3), 2.5, ORG); text(img, d["rod"], min(e[0] + 20, 1010), 852, 36, "j", ORG, align="r", u=u - .15)
+        q = P(27, -13, 3.0); u = a - BAR * 1.2
+        if u > 0:
+            e = np.array([q[0] - 40, 1352]); line(img, q, q[:2] + (e - q[:2]) * eo(u / .3), 2.5, ICE); text(img, d["sup"] + "　" + d["state"], 900, 1386, 34, "j", ICE, align="r", u=u - .15)
+    if nm == "court":
+        shade(img, 560, 800, .45, 140); d = D["court"]; ct = G["court"]; A, B = np.array([0, 0, 0], F), np.array([ct[0], ct[1], 0], F)
+        k = float(ss(a, .7, 1.75)); S = A + (B - A) * np.linspace(0, k, 30)[:, None]; q = proj(S, c)
+        for m in range(len(q) - 1):
+            if m % 2 == 0: line(img, q[m], q[m + 1], 4, ORG)
+        pa, pb = P(0, 0, 20), P(ct[0], ct[1], 0)
+        text(img, d["from"], pa[0] + 34, pa[1] + 40, 38, "j", WHITE, u=a - .5)
+        if k > .98:
+            u = a - 1.75; r = 16 + 40 * (1 - eo(u / .4)); bracket(img, pb[0] - r, pb[1] - r, pb[0] + r, pb[1] + r, ORG, 1, 12, 3); text(img, d["to"], pb[0] + 34, pb[1] + 12, 38, "j", WHITE, u=u)
+            m = q[len(q) // 2]; text(img, f"{math.hypot(*ct) / 1000:.2f} km", m[0] + 24, m[1], 30, "s", ORG, u=u - .1)
+        u = a - BAR
+        text(img, d["k"], 62, 616, 46, "j", ORG, u=u, cps=34); text(img, d["date"], 54, 770, 156, "s", WHITE, u=u - .08, cps=26, tr=-.045, seed=5)
+    if nm == "last":
+        d = D["last"]; shade(img, 560, 800, .5, 130)
+        plates(img, [[d["a"], 1]], 60, 690, 96, a - .1); text(img, d["q"], 64, 802, 60, "j", WHITE, u=a - 4 * BEAT, cps=26); u = a - 2 * BEAT
+        shade(img, 1390, 2200, .62 * min(1, max(0, u) * 2), 130); text(img, f"SOURCE  AS OF {D['as_of']}", 60, 1398, 26, "s", ORG, u=u)
+        for r, tx in enumerate(d["src"]): text(img, tx, 60, 1442 + r * 43, 29, "j", (.80, .83, .87), u=u - .1 - r * .08, cps=80)
+    caption(img, t)
+    if t > DUR - .35: img *= .15 + .85 * max(0, (DUR - t) / .35)
+
+
+def frame(i):
+    t = i / FPS; img, c, nm = render3d(t); img = np.ascontiguousarray(post(img, t, i)); overlay(img, t, i, c, nm)
     return Image.fromarray((np.clip(img, 0, 1) * 255 + .5).astype(np.uint8))
 
 
 def work(a):
-    i, path = a
-    frame(i).save(path, quality=95, subsampling=0)
-    return i
+    frame(a[0]).save(a[1], quality=95, subsampling=0); return a[0]
+
+
+def encode(out, wav, dst):
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", f"{out}/frames/%05d.jpg", "-i", wav, "-vf", "scale=out_color_matrix=bt709:out_range=tv",
+           "-c:v", "libx264", "-preset", "medium", "-crf", "23", "-maxrate", "9M", "-bufsize", "18M", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+           "-c:a", "aac", "-b:a", "256k", "-shortest", "-movflags", "+faststart", dst]
+    subprocess.run(cmd, check=True)
 
 
 if __name__ == "__main__":
+    from multiprocessing import Pool
     cmd, out = sys.argv[1], sys.argv[2]
     if cmd == "still":
-        t0 = time.time(); init(); t1 = time.time()
-        frame(int(float(sys.argv[3]) * FPS)).save(out); print(f"init {t1 - t0:.1f}s frame {time.time() - t1:.2f}s")
+        t0 = time.time(); init(); t1 = time.time(); frame(int(round(float(sys.argv[3]) * FPS))).save(out); print(f"init {t1 - t0:.1f}s frame {time.time() - t1:.2f}s")
     elif cmd == "sheet":
-        from multiprocessing import Pool
-        ts = [float(x) for x in sys.argv[3:]]
-        d = out + ".d"; os.makedirs(d, exist_ok=True)
-        with Pool(4) as p:
-            p.map(work, [(int(round(x * FPS)), f"{d}/{n}.jpg") for n, x in enumerate(ts)], chunksize=1)
-        w, h, cols = 480, 853, min(4, len(ts)); rows = -(-len(ts) // cols)
-        sh = Image.new("RGB", (w * cols, h * rows))
-        for n in range(len(ts)):
-            sh.paste(Image.open(f"{d}/{n}.jpg").resize((w, h), Image.LANCZOS), ((n % cols) * w, (n // cols) * h))
+        ts = [float(x) for x in sys.argv[3:]]; d = out + ".d"; os.makedirs(d, exist_ok=True)
+        with Pool(4) as p: p.map(work, [(min(NF - 1, int(round(x * FPS))), f"{d}/{n}.jpg") for n, x in enumerate(ts)], chunksize=1)
+        w, h, cols = 480, 853, min(4, len(ts)); sh = Image.new("RGB", (w * cols, h * -(-len(ts) // cols)))
+        for n in range(len(ts)): sh.paste(Image.open(f"{d}/{n}.jpg").resize((w, h), Image.LANCZOS), ((n % cols) * w, (n // cols) * h))
         sh.save(out, quality=90); print("sheet", sh.size)
     elif cmd == "render":
-        from multiprocessing import Pool
         jobs = int(sys.argv[sys.argv.index("--jobs") + 1]) if "--jobs" in sys.argv else 4
-        fr = os.path.join(out, "frames"); os.makedirs(fr, exist_ok=True)
-        n = int(round(DUR * FPS)); t0 = time.time(); todo = range(n)
-        if "--scenes" in sys.argv:                                # 直した場面だけ描き直す
-            ks = sys.argv[sys.argv.index("--scenes") + 1].split(",")
-            todo = [i for i in range(n) if any(SC[k][0] - .02 <= i / FPS < SC[k][1] for k in ks)]
+        fr = os.path.join(out, "frames"); os.makedirs(fr, exist_ok=True); t0 = time.time(); todo = range(NF)
+        if "--scenes" in sys.argv:
+            ks = sys.argv[sys.argv.index("--scenes") + 1].split(","); todo = [i for i in todo if scene(i / FPS) in ks]
         with Pool(jobs) as p:
             for q, _ in enumerate(p.imap_unordered(work, [(i, f"{fr}/{i:05d}.jpg") for i in todo], chunksize=4)):
-                if q % 150 == 149:
-                    print(f"{q + 1}/{n} {(time.time() - t0) / (q + 1):.2f}s/frame", flush=True)
-        wav = os.path.join(out, "score.wav")
-        cmdl = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", f"{fr}/%05d.jpg"]
-        if os.path.exists(wav):
-            cmdl += ["-i", wav, "-c:a", "aac", "-b:a", "256k", "-shortest"]
-        cmdl += ["-vf", "scale=out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
-                 "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", os.path.join(out, "film.mp4")]
-        subprocess.run(cmdl, check=True); print("done", f"{time.time() - t0:.0f}s")
+                if q % 150 == 149: print(f"{q + 1}/{len(todo)} {(time.time() - t0) / (q + 1):.2f}s/frame", flush=True)
+        encode(out, f"{out}/score.wav", f"{out}/film.mp4"); print("done", f"{time.time() - t0:.0f}s", flush=True)
