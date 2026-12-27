@@ -4,3 +4,4 @@ out/
 geo/takamatsu.json
 geo/takamatsu_dem.npz
 cache/
+vo_env.json

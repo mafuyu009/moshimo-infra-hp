@@ -100,9 +100,9 @@ def male(x, conv=True, rate=1.0):
 
 
 def machine(x, s, conv=True, rate=1.0):
-    """女性の声の高さと声道に移し、抑揚を平らにして、段と金属の響きを足す"""
-    c = CAST["F"]; src = x
-    if conv: x, _ = world(src, hzto=c["hz"], form=c["formant"], keep=1 - .62 * s, step=.75 * s, tight=.8 * s, rate=rate); lay, _ = world(src, hzto=c["hz"], form=c["formant"] * 1.03, keep=0, tight=1.5, rate=rate)
+    """女性の声の高さと声道に移し、金属の響きを足す。cast.F.keep を書くと、抑揚はその倍率で残す（話し方は人間のまま、質感だけ機械にする）"""
+    c = CAST["F"]; src = x; kp = c.get("keep"); st = .75 * s if kp is None else 0; kp = 1 - .62 * s if kp is None else kp
+    if conv: x, _ = world(src, hzto=c["hz"], form=c["formant"], keep=kp, step=st, tight=.8 * s, rate=rate); lay, _ = world(src, hzto=c["hz"], form=c["formant"] * 1.03, keep=0, tight=1.5, rate=rate)
     else: lay, _ = world(src, keep=0, tight=1.5)
     x = x / rms(x) * .25; lay = lay / (rms(lay) + 1e-9) * .25; x = x + lay * .55 * s
     t = np.arange(len(x)) / SR; x = x * (1 - .16 * s) + x * np.sin(2 * np.pi * 58 * t) * .30 * s                      # わずかな変調

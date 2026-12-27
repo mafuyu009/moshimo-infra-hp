@@ -24,7 +24,7 @@
 pip install numpy scipy pillow pyworld   # ffmpeg と gcc も必要
 gcc -O3 -march=native -ffast-math -shared -fPIC engine.c -o engine.so -lm
 python3 score.py out                                # out/bgm.wav, out/sfx.wav（別々の音。Ableton にそのまま並べられる）
-python3 voice.py split take.wav dry                 # 1本の録音を18行に切り分ける
+python3 voice.py split take.wav dry                 # 1本の録音を20行に切り分ける
 python3 voice.py cast dry wet                       # 二役の声にする
 python3 voice.py check wet && python3 voice.py mix wet out   # 長さを確かめて重ねる → out/mix.wav, out/mix_novoice.wav
 python3 film.py sheet out/check.jpg 0 2.6 9.4 18.9  # 静止画を並べて確認
@@ -83,7 +83,7 @@ python3 fetch_photo.py sat TCI.tif                             # Sentinel-2（AW
 ## 声
 
 - 字幕の横の波形は `voice.py mix` が書く `vo_env.json` から描く。声を差し替えたら `film.py render` もやり直す。
-- `cast` は WORLD（pyworld）で高さ・声道の長さ・抑揚を別々に動かす。分析官は半音2つ低く、システムは中心218Hz・声道を女性の長さにして、抑揚を平らにし、金属の響きを足す。強さは `cast.F.mech`（0〜1）。
+- `cast` は WORLD（pyworld）で高さ・声道の長さ・抑揚を別々に動かす。分析官は半音2つ低く、システムは中心218Hz・声道を女性の長さにして、金属の響きを足す。抑揚は `cast.F.keep` の倍率で残す（いまは1.0。話し方は人間のまま、質感だけ機械）。強さは `cast.F.mech`（0〜1）。
 - Mac の `voice-convert`（Seed-VC）で変えた声を使うときは、行ごとの WAV を同じ名前で置き、`python3 voice.py fx VC wet` で質感だけを足す。
   手本の声は、使ってよいものに限る。依頼元のある作品のキャラクターの声は、このシリーズに流用しない。
 - 仮の声（`guide`）は VOICEVOX:剣崎雌雄。確認用で、公開するときは表記と規約の確認が要る。
