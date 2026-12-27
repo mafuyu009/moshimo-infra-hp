@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>船の体育館 音と映像の付け替え</title>
+<meta name="claude:search" content="45秒の縦動画「船の体育館」の効果音と映像効果を付け替える編集画面。動画プレビュー、部品ごとのタイムライン、版（v2〜v7）の切り替え、音の一覧がある。選んだ部品をVキーでON/OFFする。動画編集ソフトのタイムラインに似た暗い画面。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;700&family=Michroma&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#151618;--pan:#1d1f22;--up:#292c30;--ln:#3a3e44;--ink:#efece4;--sub:#aeb1b5;--hot:#ff6e30;--z:26;--row:23px;--head:112px}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;height:100dvh;background:var(--bg);color:var(--ink);font:14px/1.5 "IBM Plex Sans JP",system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto minmax(0,1.12fr);overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+button,select{background:var(--up);border:1px solid var(--ln);border-radius:5px;padding:5px 11px;cursor:pointer;min-height:32px}
+button:hover,select:hover{border-color:#6a7079}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--hot);outline-offset:1px}
+input[type=range]{accent-color:var(--hot);width:100%;height:24px}
+h1{font-size:15px;font-weight:700;margin:0;white-space:nowrap}h2{font-size:17px;margin:0;line-height:1.35}h3{font-size:13px;font-weight:500;color:var(--sub);margin:14px 0 6px}
+claude-header,.top{display:flex;align-items:center;gap:8px;padding:6px 12px;background:var(--pan);border-bottom:1px solid var(--ln);--claude-color:var(--ink);--claude-background:var(--up)}
+.top>*{flex:none}.top .sp{flex:1 1 0}#st{color:var(--sub);font-size:13px}
+.work{display:grid;grid-template-columns:auto minmax(300px,1fr) minmax(300px,1fr);min-height:0}
+.view{position:relative;background:#000;aspect-ratio:9/16;height:100%;overflow:hidden}
+.view video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.view video.alt{visibility:hidden}.view video.alt.on{visibility:visible}
+.pane{padding:12px 16px;overflow-y:auto;border-left:1px solid var(--ln)}
+.sw{display:flex;align-items:center;gap:12px;margin:12px 0 4px}
+.sw button{min-height:44px;min-width:104px;font-weight:700;font-size:16px;background:var(--hot);border-color:var(--hot);color:#1a0c04}
+.sw button[aria-pressed=false]{background:transparent;color:var(--ink);border-color:#6a7079}
+kbd{font:12px/1 Michroma,monospace;border:1px solid #6a7079;border-radius:4px;padding:4px 6px;color:var(--ink);background:var(--bg)}
+.alts{display:grid;gap:5px}.alts div{display:grid;grid-template-columns:auto 1fr;gap:5px}
+.alts button{text-align:left;display:flex;gap:10px;align-items:center;min-height:36px}.alts button[aria-pressed=true]{border-color:var(--hot);box-shadow:inset 0 0 0 1px var(--hot)}
+.alts small{color:var(--sub);margin-left:auto;font-size:13px}.play{width:38px;display:grid!important;place-content:center;padding:0}
+.play::before{content:"";width:11px;height:13px;background:var(--ink);clip-path:polygon(0 0,100% 50%,0 100%)}
+.num{font:13px/1.6 Michroma,monospace}.rowf{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.rowf output{min-width:62px;text-align:right;white-space:nowrap}
+.lib{display:flex;flex-direction:column;padding-bottom:0}.lib .rowf select{flex:1}
+#ll{list-style:none;margin:8px 0 0;padding:0;overflow-y:auto;flex:1}
+#ll li{display:grid;grid-template-columns:38px 1fr auto;gap:8px;align-items:center;padding:3px 0;border-bottom:1px solid #2a2d31}#ll small{color:var(--sub);font-size:13px;margin-left:8px}
+.bar{display:flex;align-items:center;gap:12px;padding:6px 12px;background:var(--pan);border-block:1px solid var(--ln)}
+.bar>*{flex:none}#tc{font:17px/1 Michroma,monospace;min-width:104px}#pb{min-width:92px;font-weight:700}#all[aria-pressed=false]{background:var(--hot);color:#1a0c04;border-color:var(--hot);font-weight:700}
+.bar .keys{color:var(--sub);font-size:13px;display:flex;gap:14px;margin-left:auto;white-space:nowrap;align-items:center}.bar input{width:120px}
+.tl{overflow:auto;position:relative;background:var(--bg);overscroll-behavior:contain}
+.in{position:relative;width:calc(var(--head) + var(--z)*45px + 24px)}
+.lane{display:flex;border-bottom:1px solid #26292d}
+.lane>label,.lane>.nm{position:sticky;left:0;z-index:4;width:var(--head);flex:none;background:var(--pan);border-right:1px solid var(--ln);padding:2px 6px 2px 9px;font-size:13px;display:flex;align-items:flex-start;justify-content:space-between;line-height:20px}
+.nm button{min-height:0;padding:0 5px;font-size:12px;line-height:18px;border-radius:3px}.nm button[aria-pressed=false]{background:var(--hot);color:#1a0c04;border-color:var(--hot)}
+.tr{position:relative;flex:none;width:calc(var(--z)*45px);height:calc(var(--n)*var(--row) + 1px);background:repeating-linear-gradient(90deg,#24272b 0 1px,transparent 1px calc(var(--z)*1.875px))}
+.mut .tr{opacity:.35}
+.c{position:absolute;left:calc(var(--t)*var(--z)*1px);width:max(5px,calc(var(--d)*var(--z)*1px));top:calc(var(--r)*var(--row) + 1px);height:calc(var(--row) - 2px);min-height:0;padding:0;border:0;border-radius:3px;background:color-mix(in srgb,var(--k) 34%,#15171a);overflow:hidden;text-align:left;touch-action:pan-y;cursor:grab}
+.c svg{position:absolute;inset:0;width:100%;height:100%}.c path{fill:var(--k)}
+.c span{position:absolute;inset:0 3px;font-size:12px;line-height:20px;white-space:nowrap;overflow:hidden;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none}
+.c.off{background:repeating-linear-gradient(-45deg,#1b1d20 0 4px,#2b2e32 4px 6px)}.c.off svg{opacity:.16}.c.off span{color:#a4a8ad;text-decoration:line-through}
+.c.sel{outline:2px solid #fff;outline-offset:-1px;z-index:3}.c.sw2{box-shadow:inset 0 -3px var(--hot)}
+.c.cap{cursor:pointer;background:#30343a}.c.cap.S{background:#3b3e42}
+.rul{position:sticky;top:0;z-index:6;height:38px;background:var(--pan)}.rul .nm{z-index:7;color:var(--sub)}
+.rul .tr{height:37px;background:none;cursor:ew-resize;touch-action:none}.rul i{position:absolute;top:18px;bottom:0;left:calc(var(--t)*var(--z)*1px);border-left:1px solid #6a7079;padding-left:4px;font:12px/18px Michroma,monospace;color:var(--sub);pointer-events:none}
+.rul b{position:absolute;top:0;height:18px;left:calc(var(--t)*var(--z)*1px);width:calc(var(--d)*var(--z)*1px);font-size:12px;line-height:17px;font-weight:500;padding-left:5px;border-left:2px solid var(--ink);overflow:hidden;white-space:nowrap;pointer-events:none}
+#ph{position:absolute;top:0;bottom:0;left:var(--head);width:2px;margin-left:-1px;background:var(--hot);z-index:5;pointer-events:none;will-change:transform}
+#msg{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ink);color:#17181a;font-weight:700;border-radius:6px;padding:9px 16px;opacity:0;pointer-events:none;transition:opacity .15s;z-index:20;max-width:90vw}#msg.on{opacity:1}
+#load{position:fixed;inset:0;background:var(--bg);z-index:30;display:grid;place-content:center;gap:12px;text-align:center;padding:20px}#load progress{width:min(420px,80vw);height:8px;accent-color:var(--hot)}#load[hidden]{display:none}
+#load p{margin:0}
+@media(max-width:900px){body{height:auto;overflow:auto}.top{flex-wrap:wrap}.top .sp{display:none}.view{height:auto;width:min(62vw,300px);margin:auto}.pane{border:0;border-top:1px solid var(--ln)}.lib{height:380px}.tl{height:62vh}.bar{flex-wrap:wrap;position:sticky;top:0;z-index:9}.bar .keys{display:none}button,select{min-height:44px}.nm button{min-height:0}.work{display:contents}.view{order:1}.bar{order:2}.tl{order:3}#ins{order:4}.lib{order:5}body{display:flex;flex-direction:column}.view,.pane,.bar,.tl,.top{flex:none}:root{--head:92px;--row:26px}}
+@media(prefers-reduced-motion:reduce){#msg{transition:none}}
+</style>
+</head>
+<body>
+<claude-header class="top">
+  <h1>船の体育館</h1>
+  <label>並べる版 <select id="pre"></select></label>
+  <button id="un">元に戻す</button><button id="re">やり直す</button>
+  <span class="sp"></span><span id="st" role="status"></span>
+  <button id="dl" hidden>音を保存</button>
+</claude-header>
+<main class="work">
+  <div class="view" id="view"><video id="vm" muted playsinline preload="auto"></video></div>
+  <section class="pane" id="ins" aria-label="選んだ部品"></section>
+  <section class="pane lib" aria-label="音の一覧">
+    <h2>音の一覧</h2>
+    <div class="rowf" style="margin-top:8px"><select id="lv" aria-label="版"></select><select id="lk" aria-label="種類"></select></div>
+    <ul id="ll"></ul>
+  </section>
+</main>
+<div class="bar">
+  <button id="pb">再生</button><span id="tc">00:00.00</span>
+  <button id="all" aria-pressed="true">全体の音 ON</button>
+  <label class="rowf">拡大 <input id="zm" type="range" min="0" max="100" value="0"></label>
+  <span class="keys"><span><kbd>V</kbd> 音のON/OFF</span><span><kbd>Space</kbd> 再生</span><span><kbd>←</kbd> <kbd>→</kbd> 1コマ</span><span><kbd>↑</kbd> <kbd>↓</kbd> 前後の部品</span><span><kbd>Shift</kbd>＋クリック 複数選択</span></span>
+</div>
+<div class="tl" id="tl" tabindex="-1"><div class="in" id="in"></div></div>
+<div id="msg" role="status"></div>
+<div id="load"><p id="lt">動画と音を読み込んでいます</p><progress id="lp" max="1" value="0"></progress></div>
+<script>
+{
+const $ = i => document.getElementById(i), SR = 48000, DUR = 45, N = SR * DUR, FPS = 30;
+const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [a, v] of Object.entries(p)) a === 'css' ? Object.entries(v).forEach(([q, w]) => e.style.setProperty(q, w)) : a.startsWith('on') ? e.addEventListener(a.slice(2), v) : a in e ? e[a] = v : e.setAttribute(a, v); e.append(...k); return e; };
+const LANES = [['vfx', '映像効果', '#d8d3c5'], ['cap', '字幕', '#6f7680'], ['bgm', 'BGM', '#7ba3ba'], ['hit', '衝撃', '#d9805a'], ['photo', '写真', '#c2b88f'], ['mech', '機械', '#a39cc4'], ['inst', '計器・無線', '#86ad97'], ['env', '環境', '#6d97b3'], ['grains', '粒子化', '#9ecbe8'], ['text', '文字入力', '#e6b85f'], ['line', '点線', '#ff6e30'], ['data', 'データ化', '#cf97bd']];
+const VN = { base: '土台 v2', v3: 'v3', v4: 'v4', v5: 'v5', v6: 'v6', v7: 'v7' };
+const VL = { base: 'v2 土台', v3: 'v3 細かい音', v4: 'v4 低音', v5: 'v5 中音の層', v6: 'v6 電子音', v7: 'v7 いまの本編' };
+const PRE = { v7: 'v7 いまの本編', v6: 'v6 電子音', v5: 'v5 中音の層', v4: 'v4 低音', v3: 'v3 細かい音', v2: 'v2 土台だけ' };
+const SCN = { hook: '冒頭', id: '概要', form: 'かたち', log: '経緯', split: '争点', method: '工法', court: '裁判所', last: '締め' };
+/* 映像効果の枠: 開始コマ・終わりコマは差し替え動画の範囲 */
+const VFX = [
+  { id: 'p1', name: '衛星・航空写真', t: 0, d: .96, kind: 'photo', slot: 's1' }, { id: 's1', name: '粒子', t: .352, d: 1.85, slot: 's1', def: 'form', opt: ['form', 'burst'] },
+  { id: 'p2', name: '年代比べの写真', t: 3.75, d: .94, kind: 'photo', slot: 'p2' }, { id: 's2', name: '粒子', t: 18.75, d: 2.2, slot: 's2', def: 'burst', opt: ['burst', 'form'] },
+  { id: 'p3', name: '裁判所の写真', t: 33.75, d: .66, kind: 'photo', slot: 'p3' }, { id: 's3', name: '粒子', t: 40.875, d: 4.125, slot: 's3', def: 'drift', opt: ['drift', 'form', 'burst'] }];
+const KN = { form: '写真が粒になり線へ', burst: '衝撃で街が舞う', drift: '船がほどける' }, SPAN = { s1: [0, 69], p2: [112, 141], p3: [1011, 1036], s2: [562, 630], s3: [1226, 1350] };
+
+let DB, CL = {}, E, sel = new Set(), undo = [], redo = [], t = 0, playing = false, uid = 1, allOn = true;
+const fmt = (s, f = 0) => `${String(Math.floor(s / 60)).padStart(2, 0)}:${(s % 60).toFixed(2).padStart(5, 0)}`, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const say = m => { $('msg').textContent = m; $('msg').classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => $('msg').classList.remove('on'), 1300); };
+const kin = (p, v) => p === 'v2' ? v === 'base' : p === 'v3' || p === 'v4' ? v === p : v === 'base' || v === p;      /* その版に入っている音か */
+const Kc = c => kin(E.pre, c.v) || c.key === 'bgm' ? DB.K[E.pre] : DB.K[c.v === 'base' ? 'v7' : c.v];                  /* 版ごとの仕上げの倍率 */
+const preset = p => ({ pre: p, mute: {}, vfx: Object.fromEntries(VFX.map(x => [x.id, { on: 1, k: x.def || '' }])), items: DB.clips.filter(c => c.key === 'bgm' ? c.v === (p === 'v4' ? 'v4' : 'base') : kin(p, c.v)).map(c => ({ id: uid++, c: c.id, o: c.id, t: c.t, g: 0, on: 1 })) });
+
+/* ---------------------------------------------------------------- 音: 部品を足し合わせて、完成版と同じ仕上げを通す */
+const PK = {}, wait = {}, SZ = () => DB.size;
+let got = 0, want = 1;
+async function bytes(f, prog) {
+  const r = await fetch(f); if (!r.ok) throw Error(f); if (!r.body) return new Uint8Array(await r.arrayBuffer());
+  const rd = r.body.getReader(), P = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; P.push(value); n += value.length; prog?.(value.length); }
+  const o = new Uint8Array(n); let i = 0; for (const p of P) { o.set(p, i); i += p.length; } return o;
+}
+const loadPack = (f, prog) => wait[f] ??= (async () => {
+  const b = await bytes(f, prog), a = await new OfflineAudioContext(2, 1, SR).decodeAudioData(b.buffer), h = a.getChannelData(0); let m = 0, k = 4800;
+  for (let i = 0; i < 9000; i++) if (Math.abs(h[i]) > m) { m = Math.abs(h[i]); k = i; }
+  PK[f] = { off: k - 4800, ch: [0, 1].map(c => { const x = a.getChannelData(Math.min(c, a.numberOfChannels - 1)), y = new Int16Array(x.length); for (let i = 0; i < x.length; i++) y[i] = clamp(Math.round(x[i] * 32767), -32768, 32767); return y; }) };
+})().catch(e => { delete wait[f]; throw e; });
+const need = L => [...new Set(L.map(i => CL[i.c].f))].filter(f => !PK[f]);
+const pre = [new Float32Array(N), new Float32Array(N)], out = [new Float32Array(N), new Float32Array(N)], TOP = .8;
+const amp = i => { const c = CL[i.c]; return c.pk * Kc(c) * 10 ** (i.g / 20) / 32767; };
+const live = i => i.on && !E.mute[CL[i.c].lane];
+function mixRange(a, b, items = E.items) {
+  a = clamp(Math.floor(a), 0, N); b = clamp(Math.ceil(b), 0, N); pre[0].fill(0, a, b); pre[1].fill(0, a, b);
+  for (const i of items) {
+    if (!live(i)) continue; const c = CL[i.c], p = PK[c.f]; if (!p) continue; const s = c.s + Math.round((i.t - c.t) * SR), x0 = Math.max(a, s), x1 = Math.min(b, s + c.n), g = amp(i), q = c.at + p.off - s;
+    for (let h = 0; h < 2; h++) { const d = pre[h], y = p.ch[h]; for (let k = x0; k < x1; k++) d[k] += y[k + q] * g; }
+  }
+  limit(a - 1200, b + 1200);
+}
+/* 山だけを下げる（voice.py の limit と同じ形: 標本の間の山も見る → 前後240標本で押さえ、なだらかにつなぐ） */
+const HANN = (() => { const h = Float64Array.from({ length: 241 }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / 240)), s = h.reduce((a, b) => a + b); return h.map(v => v / s); })();
+const TAPS = [1, 2, 3].map(p => Float64Array.from({ length: 16 }, (_, i) => { const x = i - 7 - p / 4, w = .5 + .5 * Math.cos(Math.PI * x / 8.5); return (Math.abs(x) < 1e-9 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x)) * w; }));
+const slide = (x, r, mx) => { const n = x.length, o = new Float32Array(n), q = new Int32Array(n); let a = 0, b = 0; for (let i = 0; i < n + r; i++) { if (i < n) { while (b > a && (mx ? x[q[b - 1]] <= x[i] : x[q[b - 1]] >= x[i])) b--; q[b++] = i; } if (i >= r) { while (q[a] < i - 2 * r) a++; o[i - r] = x[q[a]]; } } return o; };
+function limit(a, b) {
+  a = clamp(a, 0, N); b = clamp(b, 0, N); const A = Math.max(0, a - 600), B = Math.min(N, b + 600), n = B - A, e = new Float32Array(n), [l, r] = pre; let hot = false;
+  for (let i = 0; i < n; i++) {
+    let m = Math.max(Math.abs(l[A + i]), Math.abs(r[A + i]));
+    if (m > .5) for (const d of pre) for (const T of TAPS) { let s = 0; for (let k = 0; k < 16; k++) s += T[k] * (d[A + i + k - 7] || 0); s = Math.abs(s); if (s > m) m = s; }
+    e[i] = m; if (m > TOP) hot = true;
+  }
+  let g = null;
+  if (hot) { const M = slide(e, 120, true); for (let i = 0; i < n; i++) M[i] = Math.min(1, TOP / Math.max(M[i], 1e-9)); g = slide(M, 60, false); }
+  for (let i = a; i < b; i++) { let k = 1; if (g) { const j = i - A; if (g[Math.max(0, j - 120)] < 1 || g[Math.min(n - 1, j + 120)] < 1 || g[j] < 1) { k = 0; for (let q = 0; q < 241; q++) k += HANN[q] * (g[clamp(j + q - 120, 0, n - 1)]); } } out[0][i] = l[i] * k; out[1][i] = r[i] * k; }
+}
+
+/* ---------------------------------------------------------------- 再生 */
+let AC, mg, src = null, t0 = 0, aud = null;
+const ctx = () => { if (!AC) { AC = new AudioContext({ sampleRate: SR, latencyHint: 'interactive' }); mg = AC.createGain(); mg.gain.value = allOn ? 1 : 0; mg.connect(AC.destination); } AC.resume(); return AC; };
+function stopSrc(f = .012) { if (!src) return; const { s, g } = src, n = AC.currentTime; g.gain.setValueAtTime(1, n); g.gain.linearRampToValueAtTime(0, n + f); s.stop(n + f + .01); src = null; }
+function startSrc(at) {
+  const c = ctx(), b = c.createBuffer(2, N, SR); b.copyToChannel(out[0], 0); b.copyToChannel(out[1], 1); const s = c.createBufferSource(), g = c.createGain(), n = c.currentTime + .015; s.buffer = b; s.connect(g).connect(mg);
+  stopSrc(.027); g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(1, n + .012); s.start(n, at + .015 * (playing ? 1 : 0)); t0 = n - at - .015 * (playing ? 1 : 0); src = { s, g };
+}
+const now = () => playing ? clamp(AC.currentTime - t0, 0, DUR) : t;
+function play() { if (playing) return pause(); if (t >= DUR - .05) t = 0; quiet(); startSrc(t); playing = true; $('pb').textContent = '停止'; vm.play().catch(() => {}); requestAnimationFrame(tick); }
+function pause() { t = now(); playing = false; stopSrc(); vm.pause(); alts(); $('pb').textContent = '再生'; seek(Math.round(t * FPS) / FPS); }
+function seek(x) { t = clamp(x, 0, DUR); if (playing) startSrc(t); vm.currentTime = Math.min(t + .001, DUR - .02); alts(); head(); }
+function tick() {
+  if (!playing) return; const x = now(); if (x >= DUR) { playing = false; stopSrc(); vm.pause(); $('pb').textContent = '再生'; seek(0); return; }
+  t = x; const v = Math.max(0, x - (AC.outputLatency || 0)); if (!vm.seeking && Math.abs(vm.currentTime - v) > .07) vm.currentTime = v; if (vm.paused) vm.play().catch(() => {}); alts(); head(true); requestAnimationFrame(tick);
+}
+function quiet() { if (aud) { try { aud.stop(); } catch {} aud = null; } }
+async function audition(c, g = 0) {
+  if (!PK[c.f]) { say('音を読み込んでいます'); await loadPack(c.f); } if (playing) pause(); quiet(); const A = ctx(), p = PK[c.f], n = Math.min(c.n, SR * 12), b = A.createBuffer(2, n, SR), k = clamp(c.pk * 26 / 32 * Kc(c) * 10 ** (g / 20), .3, .8) / 26000;
+  for (let h = 0; h < 2; h++) { const d = b.getChannelData(h), y = p.ch[h], q = c.at + p.off; for (let i = 0; i < n; i++) d[i] = y[q + i] * k; }
+  aud = A.createBufferSource(); aud.buffer = b; aud.connect(A.destination); aud.start();
+}
+
+/* ---------------------------------------------------------------- 映像: 本編の上に、差し替えた枠だけ別の動画を重ねる */
+const vm = $('vm'), AV = {};
+const altName = s => { const v = E.vfx, g = k => v[k].on ? v[k].k : 'none'; if (s === 's1') return v.p1.on && g('s1') === 'form' ? '' : `s1_${v.p1.on ? 1 : 0}_${g('s1')}`; if (s[0] === 'p') return v[s].on ? '' : `${s}_0_burst`; return g(s) === VFX.find(x => x.id === s).def ? '' : `${s}_1_${g(s)}`; };
+async function getAlt(n) { if (AV[n]) return AV[n]; const v = AV[n] = el('video', { className: 'alt', muted: true, playsInline: true, preload: 'auto' }); $('view').append(v); v.src = URL.createObjectURL(new Blob([await bytes(n + '.mp4')], { type: 'video/mp4' })); v.addEventListener('loadeddata', () => alts(), { once: true }); return v; }
+function alts() {
+  const f = t * FPS; let act = null;
+  for (const s in SPAN) { const n = altName(s); if (!n) continue; if (!AV[n]) { getAlt(n).catch(() => say('映像を読み込めませんでした')); continue; } const v = AV[n], [a, b] = SPAN[s]; if (f >= a - .01 && f < b - .01 && v.readyState > 1) { act = v; const x = (f - a) / FPS; if (playing) { if (v.paused) { v.currentTime = x; v.play().catch(() => {}); } else if (!v.seeking && Math.abs(v.currentTime - x) > .08) v.currentTime = x; } else { v.pause(); if (Math.abs(v.currentTime - x - .001) > .004) v.currentTime = x + .001; } } else if (playing && f < a && a - f < 30 && v.currentTime > .02 && !v.seeking) v.currentTime = 0; }
+  for (const v of Object.values(AV)) { v.classList.toggle('on', v === act); if (v !== act && !v.paused) v.pause(); }
+}
+
+/* ---------------------------------------------------------------- 編集 */
+const snap = () => JSON.stringify(E), rng = i => { const c = CL[i.c], s = (c.s / SR + i.t - c.t) * SR; return [s, s + c.n]; };
+async function apply(next, msg) {                                       /* 変わった部品の範囲だけ混ぜ直す */
+  const old = E, A = new Map(old?.items.map(i => [i.id, i])); E = next; const miss = need(E.items); draw(); if (msg) say(msg);
+  if (miss.length) { $('st').textContent = '音を読み込んでいます'; await Promise.all(miss.map(f => loadPack(f))); if (E !== next) return; }
+  let a = N, b = 0; const hit = i => { const [x, y] = rng(i); a = Math.min(a, x); b = Math.max(b, y); };
+  if (!old || old.pre !== E.pre || JSON.stringify(old.mute) !== JSON.stringify(E.mute) || miss.length) a = 0, b = N;
+  else { for (const i of E.items) { const o = A.get(i.id); if (!o) hit(i); else if (o.c !== i.c || o.t !== i.t || o.g !== i.g || o.on !== i.on) hit(o), hit(i); A.delete(i.id); } A.forEach(hit); }
+  if (b > a) { mixRange(a, b); if (playing) startSrc(now()); } alts(); save();
+}
+function edit(fn, msg) { undo.push(snap()); if (undo.length > 100) undo.shift(); redo = []; const n = JSON.parse(snap()); const m = fn(n); return apply(n, m || msg); }
+const hist = (a, b) => { if (!a.length) return; b.push(snap()); const n = JSON.parse(a.pop()); sel = new Set([...sel].filter(q => typeof q === 'string' || n.items.some(i => i.id === q))); apply(n); };
+const picked = () => E.items.filter(i => sel.has(i.id)), nameOf = i => CL[i.c].name;
+function toggle() {                                                     /* V: 選んだ部品。何も選んでいなければ全体の音 */
+  if (!sel.size) { allOn = !allOn; if (AC) mg.gain.setTargetAtTime(allOn ? 1 : 0, AC.currentTime, .006); say(allOn ? '全体の音 ON' : '全体の音 OFF'); return bar(); }
+  const on = ![...sel].some(q => typeof q === 'string' ? E.vfx[q].on : E.items.find(i => i.id === q)?.on);
+  const w = sel.size > 1 ? `${sel.size}個の部品` : typeof [...sel][0] === 'string' ? VFX.find(x => x.id === [...sel][0]).name : nameOf(picked()[0]);
+  edit(n => { for (const q of sel) typeof q === 'string' ? n.vfx[q].on = +on : n.items.find(i => i.id === q).on = +on; }, `${w} ${on ? 'ON' : 'OFF'}`);
+}
+const slotKey = /^(p\d+|form|burst|drift|dash|count|log\d+|bgm)$/;
+function cands(i) {                                                     /* 同じ場面の、別の版の音 */
+  const o = CL[i.o] || CL[i.c], c = CL[i.c], L = [];
+  for (const v in VN) { const q = DB.clips.filter(x => x.v === v && x.lane === o.lane && (slotKey.test(o.key) ? x.key === o.key : x.name === o.name) && Math.abs(x.t - o.t) < .6).sort((a, b) => Math.abs(a.t - o.t) - Math.abs(b.t - o.t))[0]; if (q) L.push(q); }
+  if (!L.includes(c)) L.push(c); return L;
+}
+const swap = (i, c) => { edit(n => { const q = n.items.find(x => x.id === i.id); q.t = Math.max(0, +(q.t + (cands(i).includes(c) ? c.t - CL[i.c].t : 0)).toFixed(5)); q.c = c.id; q.on = 1; }, `${c.name}（${VN[c.v]}）に付け替え`).then(() => playing || audition(c, i.g)); };
+
+/* ---------------------------------------------------------------- 保存 */
+let ref = null, dirty = 0;
+const pack = () => ({ at: Date.now(), json: JSON.stringify({ ...E, items: E.items.map(i => [i.id, i.c, i.o, i.t, i.g, i.on]) }) }), unpack = d => { const x = JSON.parse(d.json); x.items = x.items.map(([id, c, o, t, g, on]) => ({ id, c, o, t, g, on })).filter(i => CL[i.c]); uid = Math.max(uid, 1, ...x.items.map(i => i.id + 1)); return x; };
+function save() { if (!E) return; const d = pack(); try { localStorage.setItem('fune-edit', JSON.stringify(d)); } catch {} clearTimeout(dirty); $('st').textContent = ref ? '保存中' : 'このブラウザに保存'; dirty = setTimeout(() => ref?.set(d).then(() => $('st').textContent = '保存済み', () => $('st').textContent = 'このブラウザに保存'), 900); }
+const crcT = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+function zip(F) { const te = new TextEncoder(), P = [], C = []; let off = 0; for (const [nm, d] of F) { let c = ~0; for (let i = 0; i < d.length; i++) c = crcT[(c ^ d[i]) & 255] ^ (c >>> 8); c = ~c >>> 0; const n = te.encode(nm), h = new DataView(new ArrayBuffer(30)), z = new DataView(new ArrayBuffer(46)); [[0, 0x04034b50, 4], [4, 20, 2], [6, 2048, 2], [12, 33, 2], [14, c, 4], [18, d.length, 4], [22, d.length, 4], [26, n.length, 2]].forEach(([o, v, s]) => s === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true)); [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 2048, 2], [14, 33, 2], [16, c, 4], [20, d.length, 4], [24, d.length, 4], [28, n.length, 2], [42, off, 4]].forEach(([o, v, s]) => s === 4 ? z.setUint32(o, v, true) : z.setUint16(o, v, true)); P.push(h.buffer, n, d); C.push(z.buffer, n); off += 30 + n.length + d.length; } const cs = C.reduce((a, x) => a + (x.byteLength ?? x.length), 0), e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, F.length, true); e.setUint16(10, F.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true); return new Blob([...P, ...C, e.buffer], { type: 'application/zip' }); }
+function wav() { const b = new DataView(new ArrayBuffer(44 + N * 4)), s = (o, x) => [...x].forEach((c, i) => b.setUint8(o + i, c.charCodeAt())); s(0, 'RIFF'); b.setUint32(4, 36 + N * 4, true); s(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 2, true); b.setUint32(24, SR, true); b.setUint32(28, SR * 4, true); b.setUint16(32, 4, true); b.setUint16(34, 16, true); s(36, 'data'); b.setUint32(40, N * 4, true); const y = new Int16Array(b.buffer, 44); for (let i = 0; i < N; i++) { y[2 * i] = Math.round(clamp(out[0][i], -1, 1) * 32767); y[2 * i + 1] = Math.round(clamp(out[1][i], -1, 1) * 32767); } return new Uint8Array(b.buffer); }
+
+/* ---------------------------------------------------------------- 画面 */
+let ND = new Map(), laneOf = {};
+const wave = c => { const w = c.w, n = w.length; if (n < 2) return ''; let a = '', b = ''; w.forEach((v, i) => { const x = i / (n - 1) * 100, y = v * .46 + 1; a += `${i ? 'L' : 'M'}${x.toFixed(2)} ${(50 - y).toFixed(1)}`; b = `L${x.toFixed(2)} ${(50 + y).toFixed(1)}` + b; }); return a + b + 'Z'; };
+const svg = c => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 100 100'); s.setAttribute('preserveAspectRatio', 'none'); p.setAttribute('d', wave(c)); s.append(p); return s; };
+const base0 = i => { const o = CL[i.o]; return o && i.c === i.o && Math.abs(i.t - o.t) < 1e-4 && !i.g; };
+function draw() {
+  const box = $('in'), keep = ND; ND = new Map(); if (!box.firstChild) build(box);
+  for (const [k, , col] of LANES) {
+    const tr = laneOf[k]; let L;
+    if (k === 'vfx') L = VFX.map(x => ({ key: x.id, t: x.t, d: x.d, on: E.vfx[x.id].on, name: x.kind ? x.name : `粒子: ${KN[E.vfx[x.id].k]}`, mod: E.vfx[x.id].k !== (x.def || '') }));
+    else if (k === 'cap') L = DB.cap.map((c, n) => ({ key: 'c' + n, t: c.t, d: c.e - c.t, on: 1, name: c.tx, cap: c.who }));
+    else L = E.items.filter(i => CL[i.c].lane === k).map(i => ({ key: i.id, t: i.t, d: CL[i.c].n / SR, b: CL[i.c].body, on: i.on, name: CL[i.c].name, c: CL[i.c], mod: !base0(i) }));
+    const end = []; L.sort((a, b) => a.t - b.t || b.d - a.d).forEach(x => { let r = end.findIndex(z => z <= x.t + .02); if (r < 0) r = end.length; end[r] = x.t + Math.max(.3, Math.min(x.b ?? x.d, x.d)); x.r = r; });
+    tr.style.setProperty('--n', Math.max(1, end.length)); tr.parentNode.classList.toggle('mut', !!E.mute[k]); const mb = tr.parentNode.querySelector('.nm button'); if (mb) { mb.setAttribute('aria-pressed', !E.mute[k]); mb.textContent = E.mute[k] ? 'OFF' : 'ON'; }
+    for (const x of L) {
+      let e = keep.get(x.key); keep.delete(x.key);
+      if (!e || e._c !== (x.c?.id ?? x.name)) { e?.remove(); e = el('button', { className: 'c', type: 'button', tabIndex: x.cap ? -1 : 0 }); if (x.c) e.append(svg(x.c)); e.append(el('span', { textContent: x.name })); e._c = x.c?.id ?? x.name; e._k = x.key; tr.append(e); }
+      e.style.cssText = `--t:${x.t};--d:${Math.max(.05, x.c ? Math.min(x.d, Math.max(x.b, .12)) : x.d)};--r:${x.r}`; e.title = `${x.name}${x.c ? `（${VN[x.c.v]}） ${fmt(x.t)}` : ''}`;
+      e.className = `c${x.on ? '' : ' off'}${sel.has(x.key) ? ' sel' : ''}${x.mod ? ' sw2' : ''}${x.cap ? ` cap ${x.cap[0]}` : ''}`; if (!x.cap) e.setAttribute('aria-pressed', !!x.on); ND.set(x.key, e);
+    }
+  }
+  keep.forEach(e => e.remove()); inspector(); bar(); lib(false);
+}
+function build(box) {
+  const rt = el('div', { className: 'tr' }); for (let s = 0; s < 45; s += 5) rt.append(el('i', { textContent: `0:${String(s).padStart(2, 0)}`, css: { '--t': s } })); DB.scenes.forEach(([k, a, b]) => rt.append(el('b', { textContent: SCN[k], css: { '--t': a, '--d': b - a } })));
+  box.append(el('div', { className: 'lane rul' }, el('div', { className: 'nm', textContent: '場面' }), rt)); const at = e => (e.clientX - rt.getBoundingClientRect().left) / z();
+  rt.onpointerdown = e => { rt.setPointerCapture(e.pointerId); seek(at(e)); rt.onpointermove = q => seek(at(q)); }; rt.onpointerup = rt.onpointercancel = () => rt.onpointermove = null;
+  for (const [k, n, col] of LANES) { const tr = laneOf[k] = el('div', { className: 'tr' }), nm = el('div', { className: 'nm' }, el('span', { textContent: n })); if (k !== 'vfx' && k !== 'cap') nm.append(el('button', { type: 'button', 'aria-label': `${n}の音`, onclick: () => edit(m => { m.mute[k] ? delete m.mute[k] : m.mute[k] = 1; return `${n} ${m.mute[k] ? 'OFF' : 'ON'}`; }) })); box.append(el('div', { className: 'lane', css: { '--k': col } }, nm, tr)); }
+  box.append(el('div', { id: 'ph' })); box.addEventListener('pointerdown', grab);
+}
+const z = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z'));
+function grab(e) {                                                      /* 選ぶ・動かす。元の位置と拍に吸い付く */
+  const n = e.target.closest('.c'), tr = e.target.closest('.tr'); if (e.button || e.target.closest('.rul')) return;
+  if (!n) { if (tr) { sel.clear(); draw(); seek((e.clientX - tr.getBoundingClientRect().left) / z()); } return; }
+  const k = n._k; if (typeof k === 'string' && k[0] === 'c') return seek(DB.cap[+k.slice(1)].t);
+  if (e.shiftKey || e.metaKey || e.ctrlKey) { sel.has(k) ? sel.delete(k) : sel.add(k); return draw(); }
+  if (!sel.has(k)) { sel = new Set([k]); draw(); } if (typeof k === 'string') return;
+  const x0 = e.clientX, me = E.items.find(i => i.id === k), o = CL[me.o]?.t ?? me.t, grp = picked(); let dt = 0, mv = false; const node = ND.get(k);
+  const move = q => { const dx = q.clientX - x0; if (!mv && Math.abs(dx) < 4) return; if (!mv && q.pointerType === 'touch' && Math.abs(dx) < 10) return; mv = true; let w = Math.max(0, me.t + dx / z()); if (!q.altKey) { const g = Math.round(w / (DB.beat / 2)) * DB.beat / 2, s = [o, g].find(v => Math.abs(v - w) * z() < 6); if (s !== undefined) w = s; } dt = w - me.t; grp.forEach(i => ND.get(i.id).style.setProperty('--t', Math.max(0, i.t + dt))); };
+  const up = () => { node.removeEventListener('pointermove', move); node.removeEventListener('pointerup', up); node.removeEventListener('pointercancel', up); if (mv && dt) edit(m => { m.items.forEach(i => { if (sel.has(i.id)) i.t = +Math.max(0, i.t + dt).toFixed(5); }); }, grp.length > 1 ? `${grp.length}個を移動` : `${fmt(me.t + dt)} へ移動`); else if (!mv && sel.size > 1) { sel = new Set([k]); draw(); } };
+  node.setPointerCapture(e.pointerId); node.addEventListener('pointermove', move); node.addEventListener('pointerup', up); node.addEventListener('pointercancel', up);
+}
+function inspector() {
+  const P = $('ins'), S = [...sel], I = picked(), top = P.scrollTop; P.textContent = '';
+  if (!S.length) { P.append(el('h2', { textContent: '部品を選んでください' }), el('p', { textContent: 'タイムラインの部品をクリックすると、ここで付け替えや大きさの調整ができます。Vキーは、選んだ部品のON/OFFです。何も選んでいないときは、全体の音を切り替えます。' }), el('p', { textContent: `いま ${E.items.length}個の音を並べています。OFFは${E.items.filter(i => !i.on).length}個です。` })); return; }
+  const on = S.some(q => typeof q === 'string' ? E.vfx[q].on : E.items.find(i => i.id === q).on), sw = el('div', { className: 'sw' }, el('button', { id: 'tg', type: 'button', 'aria-pressed': on, textContent: on ? 'ON' : 'OFF', onclick: toggle }), el('span', {}, el('kbd', { textContent: 'V' }), ' で切り替え'));
+  if (S.length > 1) { P.append(el('h2', { textContent: `${S.length}個を選択中` }), sw); if (I.length) P.append(gain(I)); P.append(tail(I)); return; }
+  if (!I.length) { const x = VFX.find(v => v.id === S[0]), v = E.vfx[x.id]; P.append(el('h2', { textContent: `${x.name} ${fmt(x.t)}` }), sw); if (x.opt) P.append(el('h3', { textContent: '動きの付け替え' }), el('div', { className: 'alts' }, ...x.opt.map(k => el('button', { type: 'button', 'aria-pressed': !!v.on && v.k === k, onclick: () => { edit(n => { n.vfx[x.id] = { on: 1, k }; }, `${KN[k]} に付け替え`); seek(x.t); } }, KN[k], k === x.def ? el('small', { textContent: 'いまの本編' }) : '')))); else P.append(el('p', { textContent: 'OFFにすると、写真の代わりに線画が出ます。' })); return; }
+  const i = I[0], c = CL[i.c]; P.append(el('h2', { textContent: c.name }), el('span', { className: 'num', textContent: `${fmt(i.t)}  ${VN[c.v]}` }), sw, el('h3', { textContent: '同じ場面の音に付け替え' }));
+  P.append(el('div', { className: 'alts' }, ...cands(i).map(q => el('div', {}, el('button', { type: 'button', className: 'play', 'aria-label': `${VN[q.v]} を試聴`, onclick: () => audition(q, i.g) }), el('button', { type: 'button', 'aria-pressed': q === c, onclick: () => q === c ? audition(q, i.g) : swap(i, q) }, VL[q.v], q === c ? el('small', { textContent: '使用中' }) : q.name !== c.name ? el('small', { textContent: q.name }) : '')))));
+  P.append(gain(I), el('h3', { textContent: '時刻' }), el('div', { className: 'rowf' }, ...[[-1, '1コマ前'], [1, '1コマ後']].map(([d, n]) => el('button', { type: 'button', textContent: n, onclick: () => edit(m => { const q = m.items.find(x => x.id === i.id); q.t = +Math.max(0, q.t + d / FPS).toFixed(5); }) })), el('button', { type: 'button', textContent: '元の位置', disabled: Math.abs(i.t - c.t) < 1e-4, onclick: () => edit(m => { m.items.find(x => x.id === i.id).t = c.t; }, '元の位置へ') })), tail(I)); P.scrollTop = top;
+}
+function gain(I) {
+  const v = I[0].g, o = el('output', { className: 'num', textContent: `${v > 0 ? '+' : ''}${v} dB` }), r = el('input', { type: 'range', id: 'gn', min: -24, max: 12, step: 1, value: v, 'aria-label': '大きさ' }); r.value = v;
+  r.oninput = () => o.textContent = `${r.value > 0 ? '+' : ''}${r.value} dB`; r.onchange = () => { edit(n => { const d = +r.value - v; n.items.forEach(i => { if (sel.has(i.id)) i.g = clamp(i.g + d, -24, 12); }); }, `大きさ ${o.textContent}`); $('gn')?.focus(); };
+  return el('div', {}, el('h3', { textContent: '大きさ' }), el('div', { className: 'rowf', css: { 'flex-wrap': 'nowrap' } }, r, o));
+}
+const tail = I => el('div', { className: 'rowf', css: { 'margin-top': '14px' } }, ...(I.length ? [el('button', { type: 'button', textContent: '複製', onclick: () => edit(n => { sel = new Set(I.map(i => { const q = { ...i, id: uid++, t: +(i.t + DB.beat).toFixed(5) }; n.items.push(q); return q.id; })); }, '1拍うしろに複製') }), el('button', { type: 'button', textContent: '削除', onclick: del })] : []), el('button', { type: 'button', textContent: '選択を解除', onclick: () => { sel.clear(); draw(); } }));
+const del = () => { const I = picked(); if (I.length) edit(n => { n.items = n.items.filter(i => !sel.has(i.id)); sel.clear(); }, '削除しました'); };
+let libK = '';
+function lib(force = true) {
+  const v = $('lv').value, k = $('lk').value, one = picked().length === 1 && sel.size === 1 ? picked()[0] : null, key = `${v}|${k}|${one?.id}|${one?.c}`; if (!force && key === libK) return; libK = key; const L = $('ll'), top = L.scrollTop; L.textContent = '';
+  for (const c of DB.clips.filter(c => c.v === v && (!k || c.lane === k))) L.append(el('li', {}, el('button', { type: 'button', className: 'play', 'aria-label': `${c.name} を試聴`, onclick: () => audition(c) }), el('span', {}, c.name, el('small', { textContent: `${fmt(c.t)}` })), el('button', { type: 'button', textContent: one ? '付け替え' : '追加', onclick: () => one ? swap(one, c) : edit(n => { const q = { id: uid++, c: c.id, o: c.id, t: +t.toFixed(5), g: 0, on: 1 }; n.items.push(q); sel = new Set([q.id]); }, `${fmt(t)} に ${c.name} を追加`) })));
+  L.scrollTop = top;
+}
+function bar() { $('un').disabled = !undo.length; $('re').disabled = !redo.length; $('pre').value = E.pre; const a = $('all'); a.setAttribute('aria-pressed', allOn); a.textContent = allOn ? '全体の音 ON' : '全体の音 OFF'; }
+function head(follow) { $('tc').textContent = fmt(t); const x = t * z(), T = $('tl'), p = $('ph'); if (p) p.style.transform = `translateX(${x}px)`; if (follow) { const w = T.clientWidth - 130; if (x < T.scrollLeft || x > T.scrollLeft + w) T.scrollLeft = x - 40; } }
+function zoom() { const T = $('tl'), fit = Math.max(24, (T.clientWidth - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--head')) - 26) / DUR), v = fit * (260 / fit) ** ($('zm').value / 100), x = t * z() - T.scrollLeft; document.documentElement.style.setProperty('--z', v.toFixed(3)); T.scrollLeft = t * v - x; head(); }
+const step = d => { const A = [...VFX.map(x => [x.id, x.t]), ...E.items.map(i => [i.id, i.t])].sort((a, b) => a[1] - b[1]), c = A.findIndex(a => sel.has(a[0])), n = c < 0 ? A.findIndex(a => a[1] >= t - .01) : clamp(c + d, 0, A.length - 1); if (n < 0) return; sel = new Set([A[n][0]]); draw(); ND.get(A[n][0]).scrollIntoView({ block: 'nearest', inline: 'nearest' }); if (!playing) seek(A[n][1]); };
+addEventListener('keydown', e => {
+  if (!E) return; const m = e.metaKey || e.ctrlKey, tx = e.target.matches?.('select,input:not([type=range])'), rg = e.target.matches?.('input[type=range]'), k = e.code; let ok = true;
+  if (m && k === 'KeyZ') e.shiftKey ? hist(redo, undo) : hist(undo, redo); else if (m && k === 'KeyY') hist(redo, undo); else if (m || e.altKey) ok = false;
+  else if (k === 'KeyV' && !e.repeat) toggle(); else if (tx) ok = false; else if (k === 'Space' && !e.repeat) play(); else if (rg) ok = false;
+  else if (k === 'ArrowLeft') seek((Math.round(now() * FPS) - (e.shiftKey ? 10 : 1)) / FPS); else if (k === 'ArrowRight') seek((Math.round(now() * FPS) + (e.shiftKey ? 10 : 1)) / FPS);
+  else if (k === 'ArrowUp') step(-1); else if (k === 'ArrowDown') step(1); else if (k === 'Home') seek(0); else if (k === 'Backspace' || k === 'Delete') del(); else if (k === 'Escape') { sel.clear(); draw(); } else ok = false;
+  if (ok) e.preventDefault();
+});
+addEventListener('keyup', e => { if (e.code === 'Space' && e.target.matches?.('button')) e.preventDefault(); });
+$('pb').onclick = play; $('un').onclick = () => hist(undo, redo); $('re').onclick = () => hist(redo, undo); $('zm').oninput = zoom; $('lv').onchange = $('lk').onchange = () => lib(); $('all').onclick = () => { const s = sel; sel = new Set(); toggle(); sel = s; bar(); };
+$('pre').onchange = e => { const p = e.target.value; sel.clear(); edit(n => { const q = preset(p); n.pre = p; n.items = q.items; n.mute = {}; }, `${PRE[p]} の音を並べました`); e.target.blur(); };
+$('tl').addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); $('zm').value = +$('zm').value - Math.sign(e.deltaY) * 5; zoom(); } }, { passive: false });
+new ResizeObserver(() => E && zoom()).observe($('tl'));
+
+async function boot() {
+  const J = JSON.parse(new TextDecoder().decode(await bytes('clips.json'))); DB = J; J.clips.forEach(c => { CL[c.id] = c; if (c.key !== 'bgm') c.body = (c.w.findLastIndex(v => v > 25) + 1) * .02; });      /* 耳に残る長さ（山の1割まで） */
+  Object.entries(PRE).forEach(([k, n]) => $('pre').append(el('option', { value: k, textContent: n }))); Object.entries(VN).forEach(([k, n]) => $('lv').append(el('option', { value: k, textContent: n }))); $('lv').value = 'v7'; $('lk').append(el('option', { value: '', textContent: 'すべての種類' }), ...LANES.slice(2).map(([k, n]) => el('option', { value: k, textContent: n })));
+  let st = null; try { st = JSON.parse(localStorage.getItem('fune-edit')); } catch {}
+  const use = n => Promise.race([Promise.resolve(self.claude?.use?.(n)).catch(() => null), new Promise(r => setTimeout(r, 6000, null))]);
+  const db = await use('db'); if (db) try { ref = db.doc('edits/main'); const s = await Promise.race([ref.get(), new Promise((_, r) => setTimeout(r, 6000))]); if (s?.exists && (s.data().at > (st?.at || 0))) st = s.data(); } catch { }
+  let first = preset('v7'); if (st) try { first = unpack(st); } catch {}
+  const F = need(first.items); want = DB.size['film.mp4'] + F.reduce((a, f) => a + DB.size[f], 0); const pr = n => { got += n; $('lp').value = got / want; };
+  const [mv] = await Promise.all([bytes('film.mp4', pr), ...F.map(f => loadPack(f, pr))]); vm.src = URL.createObjectURL(new Blob([mv], { type: 'video/mp4' }));
+  E = first; draw(); zoom(); mixRange(0, N); $('load').hidden = true; $('st').textContent = st ? '前回の続き' : ''; head(); alts();
+  use('downloads').then(d => { if (!d) return; $('dl').hidden = false; $('dl').onclick = async () => { try { await d.save({ filename: '船の体育館_付け替え.zip', data: zip([['船の体育館_付け替え_48kHz.wav', wav()], ['edit.json', new TextEncoder().encode(pack().json)]]) }); say('保存しました'); } catch (e) { if (e.code !== 'declined') say('保存できませんでした'); } }; });
+}
+boot().catch(e => { $('lt').textContent = '読み込めませんでした。ページを開き直してください。'; console.error(e); });
+self.ED = { get E() { return E; }, get sel() { return sel; }, out, pre, CL, PK, mixRange, cands, edit, preset, apply, seek, wav, zip, get t() { return t; }, set sel(s) { sel = s; draw(); } };
+}
+</script>
+</body>
+</html>
