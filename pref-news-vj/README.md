@@ -15,7 +15,7 @@
 | `ship.py` | 体育館の簡略モデル |
 | `film.py` / `engine.c` | カメラ、画面の文字、書き出し（CPUだけで動く） |
 | `score.py` | BGMと、効果音の土台。計算で合成し、サンプル素材は使っていない |
-| `sfx_add.py` | 土台に重ねる効果音（文字入力・粒子化・データ化） |
+| `sfx_add.py` | 土台に重ねる効果音（文字入力・点線・粒子化・データ化） |
 | `synth.py` | 上の2つが共有する時刻表と音の部品 |
 | `events_kagawa.json` | 画面の出来事と時刻の表。`film.py events` が書き出し、`sfx_add.py` が音にする |
 | `voice.py` | 1人の録音から二役の声を作り、BGM・効果音に重ねる |
@@ -28,7 +28,7 @@ pip install numpy scipy pillow pyworld   # ffmpeg と gcc も必要
 gcc -O3 -march=native -ffast-math -shared -fPIC engine.c -o engine.so -lm
 python3 film.py events events_kagawa.json           # 文字・線・粒の動きを時刻つきの表にする（約10秒）
 python3 score.py out                                # out/bgm.wav, out/sfx_base.wav（土台）
-python3 sfx_add.py out                              # out/sfx_text.wav, sfx_grains.wav, sfx_data.wav（追加の層）
+python3 sfx_add.py out                              # out/sfx_text.wav, sfx_line.wav, sfx_grains.wav, sfx_data.wav（追加の層）
 python3 voice.py split take.wav dry                 # 1本の録音を20行に切り分ける
 python3 voice.py cast dry wet                       # 二役の声にする
 python3 voice.py check wet && python3 voice.py mix wet out   # 長さを確かめて重ねる → out/mix.wav, out/mix_novoice.wav
@@ -82,11 +82,13 @@ python3 fetch_photo.py sat TCI.tif                             # Sentinel-2（AW
 
 **土台（`score.py`）は v2 の音で確定。変えない。** 足したい音は `sfx_add.py` に書き、別の層として重ねる。
 
-- 音色は操作画面の電子音。どの音も同じ部品で作る: 一瞬の接点音（`tick`、2.2kHzより上）→ 約25ミリ秒おくれて、音程が落ちて止まる短い電子音（`bip`、300〜800Hz）。締めの音（`confirm`）だけ、低い1打と澄んだ伸びがつく。
+- 粒子化とデータ化の音色は、操作画面の電子音。どの音も同じ部品で作る: 一瞬の接点音（`tick`、2.2kHzより上）→ 約25ミリ秒おくれて、音程が落ちて止まる短い電子音（`bip`、300〜800Hz）。締めの音（`confirm`）だけ、低い1打と澄んだ伸びがつく。
 - **接点音は、中音の本体より約11dB小さくする（`TICK`）。** 参考にもらった音の比率と同じ。上げると高音が耳に立つ。
 - 粒と図面と文字の音は、手で時刻を打たず、画面から拾った表（`events_kagawa.json`）に従って鳴る。**テロップ、カメラ、粒の設定を直したら、`film.py events` → `sfx_add.py` の順にやり直す。** 別の県でも同じ手順で音がつく。
 - 粒: 1/60秒ごとの速さ・浮いた高さ・着地の量・画面の左右を、短い電子音の数・音階の高さ・接点音つきの1打・左右に写す（`swarm`）。始まりは信号の乱れ（`glitch`）。
-- 文字: 日本語は接点音つきの電子音（毎秒10打まで。行末は確定音）、英数字は音階の上を細かく跳ぶ。
+- **文字入力と点線は「物の鳴り」で作る（`tap` / `settle`）。純音を並べたり、音階を上らせたりしない**（v6 で安っぽく聞こえた原因）。音程の合わない2つ以上の響き、左右で別の雑音、低い胴、部屋の響きを重ね、間隔も毎回ずらす。
+- 文字: 続けて出る文字をひとまとまりにして（`phrases`）、頭に重い1打、途中は軽い打音、字ごとに小さな擦れ、終わりに置く音。
+- 点線（`court_line`）: 遠くの暗い音で始まり、近づいて、裁判所に届いた所で重く閉じる。
 - 争点の場面は、左右に同じ波形を置く。
 - 音量は `dialogue_kagawa.json` の `mix`。`sfx` は土台、`add` は層ごとの倍率。変えたら `python3 voice.py mix - out` だけでやり直せる（声なしの版）。
 
@@ -98,7 +100,8 @@ python3 fetch_photo.py sat TCI.tif                             # Sentinel-2（AW
 | v3 | 1〜5kHzの細かい音を追加（高音が立ちすぎた） | `versions/v3_bgm_sfx.m4a`、`versions/v3_sfx.m4a` | コミット `99fdc6d` |
 | v4 | 全体を中音〜低音で組み直し | `versions/v4_bgm_sfx.m4a` | コミット `2feb705` |
 | v5 | v2の土台はそのまま、中音の木・砂・鉄骨の音を重ねた | `versions/v5_bgm_sfx.m4a` | コミット `e4dc71d` |
-| v6 | v5の追加分を、操作画面の電子音で作り直した。書体も変更（いまのコード） | — | — |
+| v6 | v5の追加分を、操作画面の電子音で作り直した。書体も変更 | `versions/v6_bgm_sfx.m4a` | コミット `df120af` |
+| v7 | 文字入力と点線だけを、物の鳴りで作り直した。ほかは v6 と同じ（いまのコード） | — | — |
 
 BGMはどの版も同じ。土台で v2 と違うのは、台詞の前後の合図音の時刻だけ（いまの字幕に合わせて動く）。
 

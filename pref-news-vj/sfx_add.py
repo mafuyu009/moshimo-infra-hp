@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""土台の効果音（score.py の sfx_base.wav）に重ねる音: 文字入力・粒子化・データ化。土台には手を触れない。
-  python3 sfx_add.py OUT_DIR   → sfx_text.wav / sfx_grains.wav / sfx_data.wav（約10秒）
+"""土台の効果音（score.py の sfx_base.wav）に重ねる音: 文字入力・点線・粒子化・データ化。土台には手を触れない。
+  python3 sfx_add.py OUT_DIR   → sfx_text.wav / sfx_line.wav / sfx_grains.wav / sfx_data.wav（約10秒）
 時刻は画面から拾った events_kagawa.json に従う。
-音色は操作画面の電子音。どの音も同じ部品でできている: 一瞬の接点音（tick）→ 約25ミリ秒おくれて、音程が落ちて止まる短い電子音（bip）。
+文字入力と点線は「物の鳴り」: 音程の合わない複数の響き＋雑音＋低い胴＋部屋の響き（tap / settle）。純音や音階を並べると安っぽく聞こえるので使わない。
+粒子化とデータ化は操作画面の電子音。どの音も同じ部品でできている: 一瞬の接点音（tick）→ 約25ミリ秒おくれて、音程が落ちて止まる短い電子音（bip）。
 締めの音（confirm）だけ、低い1打と、澄んだ音の伸びがつく。高い接点音は、中音の本体より 11dB ほど小さくする（高音が耳に立たない比率）。
 """
 import sys
@@ -42,20 +43,63 @@ def spread(n, w):                                                        # 量�
     w = np.maximum(np.asarray(w, float), 0); return np.interp((np.arange(n) + R.random(n)) / n, np.r_[0, np.cumsum(w) / max(w.sum(), 1e-9)], np.linspace(0, 1, len(w) + 1)) if w.sum() > 0 else np.zeros(0)
 
 
-# ---------------------------------------------------------------- 文字入力
-last = [-9.0]
-def typed(e):
-    """日本語の字送り: 接点音＋短い電子音。毎秒10打までに間引いて粒を立て、行末を確定音で止める"""
-    near = e["t"] - last[0] < .13; last[0] = e["t"]; small = e["px"] < 35; d = e["n"] / e["cps"]; m = max(1, int(round(d * (7 if small else 10.5)))); g = .115 * (e["px"] / 45) ** .5 * (.5 if near else 1) * (.6 if small else 1); f = 560 * (45 / e["px"]) ** .15
-    for i in range(m): fx.add(key(f * (1, 1, .89)[i % 3], .8 if i % 2 else 1), e["t"] + d * i / m, g * (1 if i % 2 == 0 else .62), np.clip(e["pan"] * .7 + .25 * (i / m - .5), -.9, .9))
-    if not small and not near: fx.add(confirm(349.23 if e["px"] < 60 else 293.66, .45, .8), e["t"] + d + .02, g * 1.0, e["pan"] * .6)
-def decode(e):
-    """英数字の解読: 音階の上を細かく跳ぶ電子音。決まった文字の分だけ静まり、接点音で確定"""
-    n, c = e["n"], e["cps"]; d = (n + 5) / c; m = int(np.ceil(d * 21.33)); g = .050 * (e["px"] / 45) ** .45
-    for j in range(m):
-        k = 1 - np.clip(j / 21.33 * c - 5, 0, n) / n
-        if R.random() < .80: fx.add(bip(SCALE[R.integers(2, 8)], .030, 1.0, 1.2), e["t"] + j / 21.33, g * (.35 + .65 * k), np.clip(e["pan"] * .8 + R.normal(0, .08), -.9, .9))
-    fx.add(key(440, 1), e["t"] + d - .02, g * 1.8, e["pan"] * .8)
+# ---------------------------------------------------------------- 文字入力と点線: 物の鳴り
+Q = np.random.default_rng(41); qn = lambda n: Q.normal(0, 1, n)
+R.bit_generator.state = {'bit_generator': 'PCG64', 'state': {'state': 307210795805906066076672986490455696260, 'inc': 18438579778062455872196599375400725907}, 'has_uint32': 1, 'uinteger': 546496137}      # 粒子化・データ化の乱数の始点（v6 で決まった音をそのまま保つ）
+
+
+def modes(n, fs, amps, taus, rise_=.003, ph=6.28):                              # 音程の合わない響きの束
+    t = np.arange(n) / SR; return sum(a * np.sin(2 * np.pi * f * t + Q.uniform(0, ph)) * np.exp(-t / k) for f, a, k in zip(fs, amps, taus)) * np.minimum(1, t / rise_)
+def tap(t0, g, pan=0.0, w=.5, air=1.0, dist=0.0):
+    """厚い操作盤を1回押す音。w=重さ（0..1、低い胴の量と長さ） air=接点の明るさ dist=遠さ（0..1、暗く、響きだけになる）"""
+    n = int(.16 * SR); t = np.arange(n) / SR; f = Q.uniform(515, 580) * (1 - .14 * w); lp = lambda x: flt(x, 9000 * (.10 ** dist)) if dist else x; late = np.maximum(0, t - .011)
+    body, thud, q = np.zeros(n), np.zeros(n), int(.011 * SR); body[q:] = modes(n - q, f * np.array([1, 1.387, 1.62, 2.71]), (1, .88, .30, .08), (.013 + .006 * w, .011 + .004 * w, .008, .005)); thud[q:] = modes(n - q, (172, 251), (1, .4), (.024 + .020 * w, .016), .006) * (.10 + .55 * w)
+    near, away = g * (1 - .75 * dist), g * (.16 + .75 * dist); core = lp(body * .80 + thud * .75); fx.add(core, t0, near, pan); far.add(core, t0, away, pan)
+    for s_ in (-1, 1):                                                   # 雑音は左右で別のもの。広がりと、毎回ちがう手触りになる
+        k = lp(flt(qn(n), (2300, 9000), "band") * (np.exp(-t / .0045) + .30 * np.exp(-late / .010) * (t > .011)) * np.minimum(1, t / .001) * .52 * air + flt(qn(n), (330, 1150), "band") * np.exp(-late / .012) * (t > .009) * .95)
+        fx.add(k, t0, near * .8, np.clip(pan + s_ * .55, -1, 1)); far.add(k, t0, away * .8, np.clip(pan + s_ * .8, -1, 1))
+def grit(t0, g, pan, hi_=1.0):                                           # 1字ぶんの、ごく小さな擦れ
+    n = int(.022 * SR); t = np.arange(n) / SR; f = Q.uniform(620, 1500) * hi_; y = modes(n, (f, f * 1.53, f * 2.17), (1, .6, .35), (.004, .003, .002), .0008) * .6 + flt(qn(n), (700, 4200), "band") * np.exp(-t / .004) * .8; (far if Q.random() < .35 else fx).add(y, t0, g, pan)
+def settle(t0, g, pan=0.0, d=1.8):                                       # 文が置かれる: 低い一押しと、あとから滲む余韻（立ち上がりが遅いので、電子音に聞こえない）
+    n = int(.22 * SR); t = np.arange(n) / SR; fx.add(modes(n, (147, 196, 311), (1, .45, .22), (.050, .034, .020), .007) + flt(qn(n), (200, 620), "band") * np.exp(-t / .026) * .7, t0, g, pan)
+    t = tt(d); a = (1 - np.exp(-t / .09)) * np.exp(-t / (d * .30)) * np.minimum(1, (d - t) / .2)
+    for s_ in (-1, 1): far.add(sum(v * np.sin(2 * np.pi * f * (1 + s_ * c) * t + Q.uniform(0, 6.28)) for f, v, c in ((293.66, 1, .0016), (440.0, .55, .0021), (587.33, .16, .0027))) * a + flt(qn(len(t)), (500, 1500), "band") * a * .5, t0 + .02, g * .15, s_ * .75)
+
+
+def phrases(ev):                                                         # 続けて出る文字をひとまとまりにする
+    out = []
+    for e in sorted(ev, key=lambda e: e["t"]):
+        z = e["t"] + (e["n"] + (5 if e["k"] == "decode" else 0)) / e["cps"]
+        if out and e["t"] < out[-1]["z"] + .16: out[-1]["ev"].append(e); out[-1]["z"] = max(z, out[-1]["z"])
+        else: out.append(dict(t=e["t"], z=z, ev=[e]))
+    return out
+def typing(p, soft=1.0):
+    """ひとまとまりの字送り。頭に重い1打、途中は間隔の揃わない軽い打音、字ごとに小さな擦れ、終わりに置く音"""
+    big = max(e["px"] * (1 if e["k"] == "type" else .62) for e in p["ev"]); w = float(np.clip((big - 26) / 60, .15, 1)); d = p["z"] - p["t"]; pan = float(np.average([e["pan"] for e in p["ev"]], weights=[e["px"] for e in p["ev"]])) * .55; g = .135 * (.55 + .45 * w)
+    tap(p["t"], g * 1.25 * soft, pan, w, 1.0); u, i = p["t"], 0
+    while True:                                                          # 頭ほど詰まり、後ろほど開く
+        u += Q.uniform(.075, .125) * (1 + .5 * (u - p["t"]) / max(d, .2)); i += 1
+        if u > p["z"] - .06: break
+        if Q.random() < .85: tap(u, g * Q.uniform(.44, .72) * (1.15 if i % 3 == 0 else 1), np.clip(pan + .30 * (u - p["t"]) / max(d, .2) - .12, -.8, .8), w * Q.uniform(.15, .45), Q.uniform(.6, 1))
+    for e in p["ev"]:
+        for c in range(0, e["n"], 1 if e["n"] < 14 else 2): grit(e["t"] + (c + Q.uniform(.1, .9)) / e["cps"], g * Q.uniform(.10, .24) * (.7 if e["px"] < 32 else 1), np.clip(e["pan"] * .8 + Q.normal(0, .18), -.95, .95), 1.35 if e["k"] == "decode" else 1)
+    if big > 40: settle(p["z"] + .015, g * (.75 + .35 * w), pan)
+    elif d > .12: tap(p["z"], g * .55, pan, w * .8, .5)
+
+
+def court_line(ds, t1):
+    """地図を渡って裁判所へ届く点線。遠くで始まり、暗い唸りを引きながら近づいて、t1 で重く閉じる。音程は動かさない"""
+    t0 = ds[0]; a = t0 - .16; d = t1 - .035 - a; t = tt(d); u = t / d; g = sum(np.exp(-((t - (q - a)) / .021) ** 2) for q in ds)
+    for s_ in (-1, 1):                                                   # 唸り: 点が通るたびにわずかに開く。届く直前で切る
+        s = sum(2 * ((f * (1 + s_ * .0018) * t + p) % 1) - 1 for f, p in ((73.42, .1), (110.0, .4), (146.83, .7))) / 3; s = flt(s, 260) * (1 - u) + flt(s, 620) * u + flt(qn(len(t)), (240, 900), "band") * .30 * u
+        s = s * (.35 + .65 * np.minimum(g, 1.2)) * u ** 1.4 * np.minimum(1, (d - t) / .030); fx.add(s, a, .42, s_ * .7); far.add(s, a, .20, s_ * .9)
+    for i, q in enumerate(ds):
+        v = (q - t0) / (ds[-1] - t0); p = -.18 + .36 * v
+        if i % 3 == 0: tap(q, .230 + .070 * v, p, .35 + .35 * v, .6 + .4 * v, .50 * (1 - v) ** 1.2)
+        else: grit(q, .075 + .035 * v, p + Q.normal(0, .15), .8)
+    n = int(1.2 * SR); t = np.arange(n) / SR                              # 届く: 石の床に重い木を置く。長い響き
+    hit = modes(n, (73.42, 98, 157, 211, 318, 467), (.75, .75, .68, .48, .30, .16), (.19, .15, .105, .075, .048, .028), .006, 0) + flt(qn(n), (160, 900), "band") * np.exp(-t / .022) * .8; fx.add(hit, t1, .150, .05); far.add(hit, t1, .185, .05)
+    tap(t1 - .012, .30, .05, 1.0, .9); tap(t1 + .105, .13, .10, .7, .5); settle(t1 + .02, .22, .05, 3.0)
 
 
 # ---------------------------------------------------------------- データ化
@@ -116,16 +160,19 @@ def grains(e):
 
 
 # ---------------------------------------------------------------- 並べる
-def out_(name):
+def out_(name, room=0.0):                                                # room: すぐ近くの壁の返り。乾いた音を画面の空間に置く
     global fx, far
-    a, b = (np.stack([flt(flt(v, 90, "high", 1), 9000, o=1) for v in x.T], 1) for x in (fx.x, far.x)); y = finish(a + b * .60 + .50 * hall(b, 3.2, 2600, .03, 7) + .10 * hall(a, 1.4, 2600, .015, 8)); fx, far = Bus(), Bus()
+    a, b = (np.stack([flt(flt(v, 90, "high", 1), 9000, o=1) for v in x.T], 1) for x in (fx.x, far.x)); y = finish(a + b * .60 + .50 * hall(b, 3.2, 2600, .03, 7) + .10 * hall(a, 1.4, 2600, .015, 8) + (room * hall(a + .5 * b, .42, 3800, .007, 9) if room else 0)); fx, far = Bus(), Bus()
     wavfile.write(os.path.join(sys.argv[1], name), SR, y.astype(np.float32)); print(name, "peak", round(float(np.abs(y).max()), 2), "rms", round(float(np.sqrt((y ** 2).mean())), 4))
 
 
 if __name__ == "__main__":
-    for e in EV:
-        if e["k"] in ("type", "decode"): dict(type=typed, decode=decode)[e["k"]](e)
-    out_("sfx_text.wav")
+    DASH, LAND = [e["t"] for e in EV if e["k"] == "dash"], at(SC["court"][0]) + 1.75
+    for p in phrases([e for e in EV if e["k"] in ("type", "decode")]):
+        if any(abs(p["t"] - at(SC["split"][0], q)) < .01 for q in (1.4, 3.4)): Q.bit_generator.state = np.random.default_rng(77).bit_generator.state      # 争点の左右は、同じ打ち方・同じ大きさにする
+        typing(p, .55 if abs(p["t"] - LAND) < .05 else 1)      # 点線が届く瞬間は、その音に譲る
+    out_("sfx_text.wav", .30)
+    court_line(DASH, LAND); out_("sfx_line.wav", .30)
     for e in EV:
         if e["k"] == "grains": grains(e)
     out_("sfx_grains.wav")
@@ -134,8 +181,8 @@ if __name__ == "__main__":
         k = e["k"]
         if k in ("plate", "dim", "assemble", "trace", "rise", "pulse"): globals()[k](e)
         elif k == "count": count(e, sum(0 < e["t"] - q["t"] < .8 for q in CN), not any(0 < q["t"] - e["t"] < .2 for q in CN))
-        elif k == "dash": fx.add(key(349.23 * 2 ** (e["i"] / 14), .9), e["t"], .150, -.1 + .02 * e["i"])
-    fx.add(confirm(440.0, .8), max(e["t"] for e in EV if e["k"] == "dash") + .07, .20, .15)      # 点線が裁判所に届く
+        elif k == "dash": key(349.23, .9)                               # 点線は court_line が鳴らす。ここでは乱数だけ進めて、あとの音を v6 と同じに保つ
+    confirm(440.0, .8)
     for n, e in enumerate(T["log"]): t0 = at(SC["log"][0], e["beat"]); q = .4 if e["beat"] == 12 else 1; swipe(t0, .24, .115 * q); reel(t0 + .03, .30, .100 * q)      # 年表の行（解体の一撃だけ控えめ）
     lamp = np.zeros(int(1.9 * SR)); put(lamp, confirm(293.66, 1.7), 0, 1.0); put(lamp, tone(440.0, 1.7, .5), .06, .10)
     for q, p in ((1.4, -.8), (3.4, .8)): fx.add(lamp, at(SC["split"][0], q), .200, p)      # 争点: 左右に同じ波形を置く
