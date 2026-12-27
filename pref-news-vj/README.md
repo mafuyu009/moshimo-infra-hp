@@ -82,10 +82,11 @@ python3 fetch_photo.py sat TCI.tif                             # Sentinel-2（AW
 
 **土台（`score.py`）は v2 の音で確定。変えない。** 足したい音は `sfx_add.py` に書き、別の層として重ねる。
 
-- 追加の層は中音が中心（およそ180〜1200Hz）。2kHzより上は足さない。高い所は土台がすでに持っていて、足すと耳に立つ。低い所も土台の重さを濁さないように空ける。
+- 音色は操作画面の電子音。どの音も同じ部品で作る: 一瞬の接点音（`tick`、2.2kHzより上）→ 約25ミリ秒おくれて、音程が落ちて止まる短い電子音（`bip`、300〜800Hz）。締めの音（`confirm`）だけ、低い1打と澄んだ伸びがつく。
+- **接点音は、中音の本体より約11dB小さくする（`TICK`）。** 参考にもらった音の比率と同じ。上げると高音が耳に立つ。
 - 粒と図面と文字の音は、手で時刻を打たず、画面から拾った表（`events_kagawa.json`）に従って鳴る。**テロップ、カメラ、粒の設定を直したら、`film.py events` → `sfx_add.py` の順にやり直す。** 別の県でも同じ手順で音がつく。
-- 粒: 1/60秒ごとの速さ・浮いた高さ・着地の量・画面の左右を、砂と小石の音の量・高さ・丸い打音・左右に写す（`swarm`）。
-- 文字: 日本語は深い打鍵音（毎秒16打まで）、英数字は丸い音が音階の上を跳ぶ。
+- 粒: 1/60秒ごとの速さ・浮いた高さ・着地の量・画面の左右を、短い電子音の数・音階の高さ・接点音つきの1打・左右に写す（`swarm`）。始まりは信号の乱れ（`glitch`）。
+- 文字: 日本語は接点音つきの電子音（毎秒10打まで。行末は確定音）、英数字は音階の上を細かく跳ぶ。
 - 争点の場面は、左右に同じ波形を置く。
 - 音量は `dialogue_kagawa.json` の `mix`。`sfx` は土台、`add` は層ごとの倍率。変えたら `python3 voice.py mix - out` だけでやり直せる（声なしの版）。
 
@@ -96,7 +97,8 @@ python3 fetch_photo.py sat TCI.tif                             # Sentinel-2（AW
 | v2 | 土台。粒・文字・図面の音を増やす前 | `versions/v2_bgm_sfx.m4a`、`versions/v2_sfx.m4a`（効果音のみ） | コミット `7e2e8a3` |
 | v3 | 1〜5kHzの細かい音を追加（高音が立ちすぎた） | `versions/v3_bgm_sfx.m4a`、`versions/v3_sfx.m4a` | コミット `99fdc6d` |
 | v4 | 全体を中音〜低音で組み直し | `versions/v4_bgm_sfx.m4a` | コミット `2feb705` |
-| v5 | v2の土台はそのまま、中音の層を重ねた（いまのコード） | — | — |
+| v5 | v2の土台はそのまま、中音の木・砂・鉄骨の音を重ねた | `versions/v5_bgm_sfx.m4a` | コミット `e4dc71d` |
+| v6 | v5の追加分を、操作画面の電子音で作り直した。書体も変更（いまのコード） | — | — |
 
 BGMはどの版も同じ。土台で v2 と違うのは、台詞の前後の合図音の時刻だけ（いまの字幕に合わせて動く）。
 
@@ -113,7 +115,7 @@ BGMはどの版も同じ。土台で v2 と違うのは、台詞の前後の合�
 
 ## 使っている権利物
 
-- 書体: IBM Plex Mono / IBM Plex Sans JP（SIL Open Font License。`fonts/` にライセンス文）
+- 書体: 英単語の見出しと札は Orbitron、数字と計器の表示は Michroma、日本語は IBM Plex Sans JP（すべて SIL Open Font License。`fonts/` にライセンス文）。**寸法や日付の数字に Orbitron を使わない**（7 が 1 に見え、2027 が 2021 と読める）
 - 地図: Overture Maps 2026-12-16.0（OpenStreetMap ほか, ODbL）。`geo/takamatsu_city.npz` はその加工データで、同じく ODbL。
   投稿には「© OpenStreetMap contributors, Overture Maps Foundation」の表記を残す。
 - 標高: AWS Terrain Tiles（Mapzen）

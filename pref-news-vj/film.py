@@ -6,7 +6,7 @@
   python3 film.py render OUT_DIR [--jobs 4] [--scenes a,b]   全コマ(または指定の場面) → mp4（OUT_DIR/score.wav を載せる）
 絵は時刻 t だけで決まる（どのコマからでも描き直せる）。画面の方位・高度・座標・コマ番号は、仮想カメラの実際の値。
 """
-import ctypes, json, math, os, subprocess, sys, time
+import re, ctypes, json, math, os, subprocess, sys, time
 from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -301,33 +301,55 @@ def post(img, t, i):
 
 
 # ---------------------------------------------------------------- 文字
-FN = {"j": "IBMPlexSansJP_700Bold.ttf", "m": "IBMPlexMono_500Medium.ttf", "s": "IBMPlexMono_600SemiBold.ttf"}
+# 書体の役割: s=Orbitron（英単語の見出し・札） n=Michroma 少し太らせる（寸法・日付の数字。Orbitron の 7 は 1 に見えるので、事実の数字には使わない） m=Michroma（計器の小さな表示） j=IBM Plex Sans JP 太字（見出し） k=同 中字（本文・字幕）
+# 日本語の文に混ざる英単語は Michroma（l）で組む。数字だけの所は日本語の書体のまま。横に広い書体なので、呼び出し側の px に倍率をかけて高さを揃える
+FN = {"j": ("IBMPlexSansJP_700Bold.ttf", 1, 0), "k": ("IBMPlexSansJP_500Medium.ttf", 1, 0), "m": ("Michroma_400Regular.ttf", .84, 0), "n": ("Michroma_400Regular.ttf", .84, .013), "s": ("Orbitron_700Bold.ttf", .94, 0), "l": ("Michroma_400Regular.ttf", .80, 0)}
+LATIN = re.compile(r"[!-~©](?:[ -~©]*[!-~])?")
 
 
 @lru_cache(None)
-def font(k, px): return ImageFont.truetype(os.path.join(HERE, "fonts", FN[k]), px)
+def font(k, px): return ImageFont.truetype(os.path.join(HERE, "fonts", FN[k][0]), round(px * FN[k][1]))
+
+
+@lru_cache(4096)
+def kinds(txt, k):
+    r = [k] * len(txt)
+    if k in "jk":
+        for m in LATIN.finditer(txt):
+            if re.search("[A-Za-z©]", m[0]): r[m.start():m.end()] = "l" * len(m[0])
+    return tuple(r)
 
 
 @lru_cache(4096)
 def layout(txt, k, px, tr):
-    f = font(k, px); x, xs = 0.0, []
+    x, xs, ja, ks = 0.0, [], k in "jk", kinds(txt, k)
     for i, ch in enumerate(txt):
-        a = f.getlength(ch)
-        if k == "j" and ch in "「（": x -= px * .44; xs.append(x); x += a
-        elif k == "j" and ch in "」、。）" and i < len(txt) - 1: xs.append(x); x += a - px * .42
+        a = font(ks[i], px).getlength(ch)
+        if ja and ch in "「（": x -= px * .44; xs.append(x); x += a
+        elif ja and ch in "」、。）" and i < len(txt) - 1: xs.append(x); x += a - px * .42
         elif ch == "　": xs.append(x); x += a * .55
         else: xs.append(x); x += a
         x += tr * px
     w = x - tr * px
-    if k == "j" and txt and txt[-1] in "。、」": w -= px * .42
+    if ja and txt and txt[-1] in "。、」": w -= px * .42
     return tuple(xs), w
+
+
+def fit(txt, k, px, room, tr=0.0):                                       # room に収まる大きさ
+    while layout(txt, k, px, tr)[1] > room: px -= 1
+    return px
 
 
 @lru_cache(4096)
 def glyph(ch, k, px):
     f = font(k, px); a, d = f.getmetrics(); im = Image.new("L", (int(f.getlength(ch)) + 9, a + d + 8), 0)
-    ImageDraw.Draw(im).text((4, 4), ch, fill=255, font=f)
+    ImageDraw.Draw(im).text((4, 4), ch, fill=255, font=f, stroke_width=px * FN[k][2])
     return np.asarray(im, F) / 255, a
+
+
+@lru_cache(4096)
+def junk(ch, k, px):                                                     # 解読中に出す字: 元の字の幅に収まるものだけ
+    a = font(k, px).getlength(ch); return [q for q in SCR if font(k, px).getlength(q) <= a * 1.12] or [ch]
 
 
 def blit(img, g, x, y, col, al):
@@ -348,14 +370,14 @@ def text(img, txt, x, y, px, k="m", col=WHITE, al=1.0, tr=0.0, align="l", u=9.0,
     """y はベースライン。u=出始めてからの秒。英数字は解読、日本語は1字ずつ現れて先頭に四角のカーソル"""
     if al <= .003 or u <= 0: return 0
     xs, w = layout(txt, k, px, tr); x -= w if align == "r" else w / 2 if align == "c" else 0
-    n = u * cps; r = np.random.default_rng([11, seed, int(u * 30)])
+    n = u * cps; r = np.random.default_rng([11, seed, int(u * 30)]); ks = kinds(txt, k)
     for i, ch in enumerate(txt):
         if ch in " 　" or i > n: continue
         lead = n - i
-        if k == "j":
-            if lead < 1.6: rect(img, x + xs[i] + 2, y - px * .82, x + xs[i] + px * .9, y + px * .08, col, al * .9); continue
-        elif lead < 5: ch = SCR[int(r.integers(len(SCR)))]
-        g, a = glyph(ch, k, px); blit(img, g, x + xs[i] - 4, y - a - 4, col, al)
+        if k in "jk":
+            if lead < 1.6: rect(img, x + xs[i] + 2, y - px * .82, x + xs[i] + font(ks[i], px).getlength(ch) * .9, y + px * .08, col, al * .9); continue
+        elif lead < 5: q = junk(ch, k, px); ch = q[int(r.integers(len(q)))]
+        g, a = glyph(ch, ks[i], px); blit(img, g, x + xs[i] - 4, y - a - 4, col, al)
     return w
 
 
@@ -400,7 +422,7 @@ def hud(img, t, i, c, nm):
     if nm == "log":
         e = [q for q in D["log"] if (t - SC["log"][0]) / BEAT >= q["beat"] - .01][-1]; day, du = e["clock"], t - SC["log"][0] - e["beat"] * BEAT
     if nm in ("form", "split", "court") and t - SC[nm][0] < .4: du = t - SC[nm][0]
-    text(img, "DATE", X1, 262, 26, "m", GREY, align="r"); text(img, day, X1, 320, 58, "s", WHITE, align="r", u=du, cps=40, seed=1)
+    text(img, "DATE", X1, 262, 26, "m", GREY, align="r"); text(img, day, X1, 318, 54, "n", WHITE, align="r", u=du, cps=40, seed=1)
     text(img, f"FR {i:06d} / {NF:06d}", X1, 362, 26, "m", GREY, align="r")
     no = [k for k, _ in D["agenda"]]; k = no.index(nm) + 1 if nm in no else 0
     lab = dict(hook="OVERVIEW", id="IDENTIFY", form="GEOMETRY", log="TIMELINE", split="ISSUE", method="METHOD", court="COURT", last="OPEN QUESTION")[nm]
@@ -417,7 +439,7 @@ def hud(img, t, i, c, nm):
             y = y0 + (y1 - y0) * q / 4
             if -14 < yp - y < 44: continue
             line(img, (X0 - 22, y), (X0 - 6, y), 2, GREY, .8); text(img, f"{int(top * q / 4)}" if q else "0 GL", X0, y + 8, 22, "m", GREY, .85)
-        y = yp; line(img, (X0 - 26, y), (X0 + 62, y), 3, ORG); text(img, f"ALT {c['alt']:06.1f} M", X0, y - 12, 26, "s", ORG)
+        y = yp; line(img, (X0 - 26, y), (X0 + 62, y), 3, ORG); text(img, f"ALT {c['alt']:06.1f} M", X0, y - 12, 24, "m", ORG)
     # 左下: 進行表
     if ph < .3 and nm not in ("last", "log", "court") and not (nm == "form" and t - SC["form"][0] > .45):
         y = 1540; text(img, "BRIEFING", X0, y - 6, 24, "m", GREY); line(img, (X0, y + 8), (X0 + 420, y + 8), 1.4, GREY, .6)
@@ -425,7 +447,7 @@ def hud(img, t, i, c, nm):
             cx, cy = X0 + (q % 2) * 226, y + 46 + (q // 2) * 40; now = key == nm; done = ORDER.index(key) < ORDER.index(nm)
             cc = ORG if now else (.40, .43, .47) if done else (.72, .75, .79)
             if now: rect(img, cx - 12, cy - 24, cx - 7, cy + 6, ORG)
-            text(img, f"{q + 1:02d}", cx, cy, 26, "s", cc); text(img, ja, cx + 44, cy, 27, "j", cc)
+            text(img, f"{q + 1:02d}", cx, cy, 26, "s", cc); text(img, ja, cx + 50, cy, 27, "k", cc)
 
 
 VO = json.load(open(os.path.join(HERE, "dialogue_kagawa.json"), encoding="utf-8")); _e = os.path.join(HERE, "vo_env.json"); ENV = json.load(open(_e)) if os.path.exists(_e) else {}
@@ -437,15 +459,15 @@ def caption(img, t):
         nx = VO["lines"][n + 1]["start"] if n + 1 < len(VO["lines"]) else DUR; a, z = l.get("cap", l["start"] - .10), min(l["limit"] + .45, nx - .10)
         if not a <= t < z: continue
         who = l["id"][-1]; u = t - a; col = ORG if who == "M" else (.80, .83, .87); tag = VO["roles"][who]["tag"]; rows = [l["say"]]
-        if layout(l["say"], "j", 46, 0)[1] > 790: q = l["say"].index("。") + 1; rows = [l["say"][:q], l["say"][q:]]
-        y = l.get("y") or dict(log=1610, court=1650).get(scene(t), 1462); big = scene(l["start"]) in ("hook", "last"); y0 = y - 62 * (len(rows) - 1); k = eo(u / .20); w = max(layout(r, "j", 46, 0)[1] for r in rows) + 52
+        if layout(l["say"], "k", 46, 0)[1] > 790: q = l["say"].index("。") + 1; rows = [l["say"][:q], l["say"][q:]]
+        y = l.get("y") or dict(log=1610, court=1650).get(scene(t), 1462); big = scene(l["start"]) in ("hook", "last"); y0 = y - 62 * (len(rows) - 1); k = eo(u / .20); w = max(layout(r, "k", 46, 0)[1] for r in rows) + 52
         if big: y0 = y
         else: rect(img, 60, y0 - 58, 60 + w * k, y + 24, (.055, .063, .080), .93); rect(img, 60, y0 - 58, 66, y + 24, col)
         tw = layout(tag, "s", 25, 0)[1] + 28; rect(img, 60, y0 - 98, 60 + tw * k, y0 - 62, col); text(img, tag, 74, y0 - 71, 25, "s", (.03, .035, .05), u=u + .1)
         e = ENV.get(l["id"], []); j = int((t - l["start"]) * 30)
         for b in range(26):                                               # いま鳴っている声の波形（右端が現在）
             v = e[j - 25 + b] if 0 <= j - 25 + b < len(e) else 0; h = 2 + 15 * min(1, v / 1.5); x = 60 + tw + 14 + b * 8; rect(img, x, y0 - 80 - h, x + 4, y0 - 80 + h, col, (.30 + .70 * b / 25) * k)
-        for r, tx in enumerate([] if big else rows): text(img, tx, 86, y0 + r * 62, 46, "j", WHITE, u=u - .06 - r * .25, cps=34)
+        for r, tx in enumerate([] if big else rows): text(img, tx, 86, y0 + r * 62, 46, "k", WHITE, u=u - .06 - r * .25, cps=34)
 
 
 def dim(img, a, b, col=ORG, w=3.5, k=1.0, tick=20):
@@ -473,19 +495,19 @@ def overlay(img, t, i, c, nm):
         text(img, d["tag"], 60, 612, 44, "j", (.80, .84, .88), u=a - .1, cps=30); plates(img, [[d["name"], 1]], 60, 742, 112, a - .1)
         for r, (k, v) in enumerate(d["rows"]):
             y = 826 + r * 58; u = a - .38 - r * .11
-            text(img, k, 62, y, 32, "j", ORG, u=u); text(img, v, 166, y, 40, "j", WHITE, u=u - .05, cps=40)
+            text(img, k, 62, y, 32, "j", ORG, u=u); text(img, v, 166, y, 40, "k", WHITE, u=u - .05, cps=40)
     if nm == "form":
         j = min(2, int(a / BAR + 1e-6)); u = a - j * BAR; d = D["form"][j]; e = lambda dl, n=.6: eo((u - dl) / n)
         text(img, d["k"], 62, 612, 50, "j", ORG, u=u, cps=30); x = 60
         if d["pre"]: x += text(img, d["pre"], x, 800, 58, "j", WHITE, u=u) + 14
-        v = float(d["num"]) * min(1, e(.02, .7) * 1.0005); w = text(img, f"{v:.1f}" if "." in d["num"] else f"{round(v)}", x, 800, 210, "s", WHITE, tr=-.05)
-        text(img, d["unit"], x + w + 22, 800, 84, "j", WHITE, u=u)
+        v = float(d["num"]) * min(1, e(.02, .7) * 1.0005); w = text(img, f"{v:.1f}" if "." in d["num"] else f"{round(v)}", x, 800, 196, "n", WHITE); w = layout(d["num"], "n", 196, 0.0)[1]
+        text(img, d["unit"], x + w + 26, 800, 84, "s" if d["unit"].isascii() else "j", WHITE, u=u)
         if j == 0:
             dim(img, P(-36.4, 0, 25), P(36.4, 0, 25), k=e(.05, .8)); q0, q1 = P(41, 0, 0), P(41, 0, 19.9); dim(img, q0, q1, (.80, .84, .88), 2.5, e(.4), 12)
-            text(img, "19.9 m", q1[0] + 16, q1[1] - 22, 34, "s", (.80, .84, .88), align="r", u=u - .5)
+            text(img, "19.9 m", q0[0] + 16, q0[1] + 46, 34, "n", (.80, .84, .88), align="r", u=u - .5)
             for sx in (-1, 1): q = P(sx * sp.CX, 0, 0); line(img, q, q + np.array([0, 60, 0]), 2, GREY, e(.5))
             dim(img, P(-sp.CX, 0, 0) + np.array([0, 60, 0]), P(sp.CX, 0, 0) + np.array([0, 60, 0]), (.80, .84, .88), 2.5, e(.6), 12)
-            text(img, "SPAN 39.8 m", 540, P(0, 0, 0)[1] + 108, 34, "s", (.80, .84, .88), align="c", u=u - .7)
+            text(img, "SPAN 39.8 m", 540, P(0, 0, 0)[1] + 108, 34, "n", (.80, .84, .88), align="c", u=u - .7)
         if j == 1:
             s = np.linspace(sp.CX / 34.4, 1, 24); s = s[: max(2, int(24 * e(.1, .8)))]; q = proj(sp.hull(s, 0, -1) - np.array([0, 2.2, 1.6]), c)
             for m in range(len(q) - 1): line(img, q[m], q[m + 1], 5, ORG)
@@ -493,7 +515,7 @@ def overlay(img, t, i, c, nm):
         if j == 2:
             for n, (sx, sy) in enumerate(((-1, -1), (1, -1), (1, 1), (-1, 1))):
                 q = P(sx * (sp.CX + 9.5), sy * 28, 0); k = u - .08 - n * BEAT * .5
-                if k > 0: text(img, str(n + 1), q[0], q[1] + 26, 72, "s", WHITE, align="c")
+                if k > 0: text(img, str(n + 1), q[0], q[1] + 26, 72, "n", WHITE, align="c")
     if nm == "log":
         shade(img, 560, 1000, .60, 120); cur = max([n for n, e in enumerate(D["log"]) if a >= e["beat"] * BEAT - .02] + [0])
         for n, e in enumerate(D["log"]):
@@ -501,20 +523,20 @@ def overlay(img, t, i, c, nm):
             if u < -.02: continue
             hot = n == cur; al = 1.0 if hot else .62
             if hot: rect(img, 60, y - 48, 60 + 960 * eo(u / .25), y + 18, (.16, .075, .04), .85); rect(img, 60, y - 48, 66, y + 18, ORG)
-            text(img, e["d"], 84, y, 40, "s", ORG if hot else WHITE, al, u=u + .02, cps=60, seed=n); text(img, e["t"], 276, y, 43, "j", WHITE, al, u=u - .04, cps=48)
+            text(img, e["d"], 84, y - 1, 34, "n", ORG if hot else WHITE, al, u=u + .02, cps=60, seed=n); text(img, e["t"], 284, y, 43, "k", WHITE, al, u=u - .04, cps=48)
     if nm == "split":
         shade(img, 560, 900, .5, 120); d = D["split"]; plates(img, [[d["head"], 0]], 60, 636, 82, a)
         for x, q, col, dl in ((60, d["a"], ICE, 1.4), (556, d["b"], SAND, 3.4)):
             u = a - dl * BEAT
             if u <= 0: continue
             rect(img, x, 682, x + (layout(q["name"], "j", 44, 0)[1] + 32) * eo(u / .25), 744, col); text(img, q["name"], x + 16, 730, 44, "j", (.03, .035, .05), u=u)
-            for r, tx in enumerate(q["t"]): text(img, tx, x, 806 + r * 60, 45, "j", WHITE, u=u - .15 - r * .16, cps=40)
-        text(img, d["note"], 60, 992, 34, "j", (.74, .78, .82), u=a - 6 * BEAT)
+            for r, tx in enumerate(q["t"]): text(img, tx, x, 806 + r * 60, 45, "k", WHITE, u=u - .15 - r * .16, cps=40)
+        text(img, d["note"], 60, 992, 34, "k", (.74, .78, .82), u=a - 6 * BEAT)
         q = P(0, 0, 9)[0]; line(img, (q, 1016), (q, 1016 + 330 * eo(a / .6)), 2, WHITE, .55)
     if nm == "method":
         shade(img, 560, 800, .5, 120); d = D["method"]; plates(img, [[d["head"], 0]], 60, 636, 82, a)
         for r, (k, v) in enumerate(d["rows"]):
-            y = 712 + r * 62; u = a - BEAT * (5 + r * 2); w = layout(k, "j", 36, 0)[1]; text(img, k, 62, y, 36, "j", ORG, u=u); text(img, v, 262, y, 44, "j", WHITE, u=u - .05)
+            y = 712 + r * 62; u = a - BEAT * (5 + r * 2); w = layout(k, "j", 36, 0)[1]; text(img, k, 62, y, 36, "j", ORG, u=u); text(img, v, 262, y, 44, "k", WHITE, u=u - .05)
         q = P(*(sp.hull(.72, .60, -1) - np.array([0, .3, 0]))); u = a - BEAT * 1.2
         if u > 0:
             e = np.array([q[0] - 70, 868]); line(img, q, q[:2] + (e - q[:2]) * eo(u / .3), 2.5, ORG); text(img, d["rod"], min(e[0] + 20, 1010), 852, 36, "j", ORG, align="r", u=u - .15)
@@ -530,20 +552,20 @@ def overlay(img, t, i, c, nm):
         text(img, d["from"], pa[0] + 34, pa[1] + 40, 38, "j", WHITE, u=a - .5)
         if k > .98:
             u = a - 1.75; r = 16 + 40 * (1 - eo(u / .4)); bracket(img, pb[0] - r, pb[1] - r, pb[0] + r, pb[1] + r, ORG, 1, 12, 3); text(img, d["to"], pb[0] + 34, pb[1] + 12, 38, "j", WHITE, u=u)
-            m = q[len(q) // 2]; text(img, f"{math.hypot(*ct) / 1000:.2f} km", m[0] + 24, m[1], 30, "s", ORG, u=u - .1)
+            m = q[len(q) // 2]; text(img, f"{math.hypot(*ct) / 1000:.2f} km", m[0] + 24, m[1], 30, "n", ORG, u=u - .1)
         u = a - BAR
-        text(img, d["k"], 62, 616, 46, "j", ORG, u=u, cps=34); text(img, d["date"], 54, 770, 156, "s", WHITE, u=u - .08, cps=26, tr=-.045, seed=5); text(img, d["note"], 62, 834, 36, "j", (.80, .84, .88), u=u - BAR * .9)
+        text(img, d["k"], 62, 616, 46, "j", ORG, u=u, cps=34); text(img, d["date"], 56, 762, fit(d["date"], "n", 156, 900), "n", WHITE, u=u - .08, cps=26, seed=5); text(img, d["note"], 62, 834, 36, "k", (.80, .84, .88), u=u - BAR * .9)
     if nm == "last":
         d = D["last"]; shade(img, 560, 800, .5, 130)
         plates(img, [[d["a"], 1]], 60, 690, 96, a - .1); text(img, d["q"], 64, 802, 60, "j", WHITE, u=a - 4 * BEAT, cps=26); u = a - 2 * BEAT
-        shade(img, 1390, 2200, .62 * min(1, max(0, u) * 2), 130); text(img, f"SOURCE  AS OF {D['as_of']}", 60, 1398, 26, "s", ORG, u=u)
-        for r, tx in enumerate(d["src"]): text(img, tx, 60, 1440 + r * 39, 27, "j", (.80, .83, .87), u=u - .1 - r * .08, cps=80)
+        shade(img, 1390, 2200, .62 * min(1, max(0, u) * 2), 130); text(img, f"SOURCE  AS OF {D['as_of']}", 60, 1398, 25, "n", ORG, u=u)
+        for r, tx in enumerate(d["src"]): text(img, tx, 60, 1440 + r * 39, fit(tx, "k", 27, 838), "k", (.80, .83, .87), u=u - .1 - r * .08, cps=80)
     p, al = shot(t)
     if p and al > .5:
         if p.get("big"): shade(img, 660, 830, .42, 90)
         y = 930 if nm == "hook" else 640; q = p["by"]; w = layout(p["tag"], "s", 27, 0)[1] + 30
-        rect(img, 60, y - 32, 60 + w, y + 12, (.95, .935, .90)); text(img, p["tag"], 75, y, 27, "s", (.03, .035, .05)); rect(img, 60 + w, y - 32, 60 + w + layout(q, "j", 27, 0)[1] + 32, y + 12, (.03, .035, .05), .82); text(img, q, 60 + w + 16, y, 27, "j", WHITE)
-        if p.get("big"): text(img, p["big"], 56, 812, 180, "s", WHITE, tr=-.05)
+        rect(img, 60, y - 32, 60 + w, y + 12, (.95, .935, .90)); text(img, p["tag"], 75, y, 27, "s", (.03, .035, .05)); rect(img, 60 + w, y - 32, 60 + w + layout(q, "k", 27, 0)[1] + 32, y + 12, (.03, .035, .05), .82); text(img, q, 60 + w + 16, y, 27, "k", WHITE)
+        if p.get("big"): text(img, p["big"], 56, 812, fit(p["big"], "n", 170, 900), "n", WHITE)
         if nm == "id": x0, y0, x1, y1 = ship_box(c); bracket(img, x0 - 26, y0 - 26, x1 + 26, y1 + 26, ORG, 1.0, 34, 4)
     caption(img, t)
     if t > DUR - .35: img *= .15 + .85 * max(0, (DUR - t) / .35)
@@ -576,8 +598,8 @@ def events():
 
     def text_(img, txt, x, y, px, k="m", col=WHITE, al=1.0, tr=0.0, align="l", u=9.0, cps=60.0, seed=0):
         w = layout(txt, k, px, tr)[1]; x0 = x - w if align == "r" else x - w / 2 if align == "c" else x
-        if 0 < u < 5 and al > .003 and now[0] - u > .02: put("type" if k == "j" else "decode", now[0] - u, (txt,), n=sum(ch not in " 　" for ch in txt), cps=cps, px=px, pan=pan(x0 + w / 2))
-        if px == 210 and cnt.get("v") != txt: cnt["v"] = txt; put("count", now[0], (txt,), v=float(txt), pan=pan(x + w / 2))      # 数え上がる数字: 表示が変わったコマごと
+        if 0 < u < 5 and al > .003 and now[0] - u > .02: put("type" if k in "jk" else "decode", now[0] - u, (txt,), n=sum(ch not in " 　" for ch in txt), cps=cps, px=px, pan=pan(x0 + w / 2))
+        if k == "n" and px == 196 and cnt.get("v") != txt: cnt["v"] = txt; put("count", now[0], (txt,), v=float(txt), pan=pan(x + w / 2))      # 数え上がる数字: 表示が変わったコマごと
         return w
 
     def plates_(img, parts, x, y, px, u, cps=34.0):
