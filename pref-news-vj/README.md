@@ -95,6 +95,8 @@ python3 fetch_photo.py sat TCI.tif                             # Sentinel-2（AW
 
 ### これまでの版
 
+**本編の音は v2（土台だけ）に決定（2026-12-28）。** 追加の層は `dialogue_kagawa.json` の `mix.add` を 0 にして止めてある。v7 に戻すときは `{"text": 2.2, "line": 1.4, "grains": 1.0, "data": 1.3}`。
+
 | 版 | 内容 | 聞く | 元のコード |
 |---|---|---|---|
 | v2 | 土台。粒・文字・図面の音を増やす前 | `versions/v2_bgm_sfx.m4a`、`versions/v2_sfx.m4a`（効果音のみ） | コミット `7e2e8a3` |
@@ -102,7 +104,7 @@ python3 fetch_photo.py sat TCI.tif                             # Sentinel-2（AW
 | v4 | 全体を中音〜低音で組み直し | `versions/v4_bgm_sfx.m4a` | コミット `2feb705` |
 | v5 | v2の土台はそのまま、中音の木・砂・鉄骨の音を重ねた | `versions/v5_bgm_sfx.m4a` | コミット `e4dc71d` |
 | v6 | v5の追加分を、操作画面の電子音で作り直した。書体も変更 | `versions/v6_bgm_sfx.m4a` | コミット `df120af` |
-| v7 | 文字入力と点線だけを、物の鳴りで作り直した。ほかは v6 と同じ（いまのコード） | — | — |
+| v7 | 文字入力と点線だけを、物の鳴りで作り直した。ほかは v6 と同じ | `versions/v7_bgm_sfx.m4a` | コミット `527c70f` |
 
 BGMはどの版も同じ。土台で v2 と違うのは、台詞の前後の合図音の時刻だけ（いまの字幕に合わせて動く）。
 
