@@ -1,50 +1,17 @@
 #!/usr/bin/env python3
-"""BGMと効果音を計算で作る（サンプル素材なし）。場面と文字の時刻は film.py と同じ topic の表に合わせる。
-  python3 score.py OUT_DIR   → bgm.wav / sfx.wav（32bit float、そのまま Ableton に並べられる。混ぜるのは voice.py mix）
-  python3 score.py OUT_DIR --stems   → 効果音を 粒 / 図面・文字 / その他 の3本にも分ける
+"""BGMと、効果音の土台を計算で作る（サンプル素材なし）。場面と文字の時刻は film.py と同じ topic の表に合わせる。
+  python3 score.py OUT_DIR   → bgm.wav / sfx_base.wav（32bit float、そのまま Ableton に並べられる。混ぜるのは voice.py mix）
+土台の音は確定済み。追加の音は sfx_add.py に書く。
 方針: 128BPMの升目は保ち、体感は半分の64BPM。声の場所を空ける（300Hz〜3kHzを薄く）。
 """
-import json, os, sys
+import os, sys
 import numpy as np
 from scipy.io import wavfile
-from scipy.signal import butter, fftconvolve, sosfilt
+from scipy.signal import fftconvolve
+from synth import *
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-T = json.load(open(os.path.join(HERE, "topic_kagawa.json"), encoding="utf-8"))
-VO = json.load(open(os.path.join(HERE, "dialogue_kagawa.json"), encoding="utf-8"))["lines"]
-EV = json.load(open(os.path.join(HERE, "events_kagawa.json"), encoding="utf-8"))      # 画面の出来事（film.py events が書き出す）
-SR = 48000; BEAT = 60 / T["bpm"]; BAR = 4 * BEAT
-SC, b = {}, 0
-for k, n in T["scenes"]: SC[k] = (b, b + n); b += n
-BARS = b; N = int(round(b * BAR * SR)); TAIL = SR * 3
 R = np.random.default_rng(11)
-at = lambda bar, beat=0.0: (bar * 4 + beat) * BEAT
-hz = lambda m: 440 * 2 ** ((m - 69) / 12)
-tt = lambda d: np.arange(int(d * SR)) / SR
 nz = lambda d: R.normal(0, 1, int(d * SR))
-
-
-def flt(x, f, kind="low", o=2):
-    return sosfilt(butter(o, np.array(f) / (SR / 2) if np.ndim(f) else f / (SR / 2), kind, output="sos"), x)
-
-
-class Bus:
-    def __init__(self): self.x = np.zeros((N + TAIL, 2))
-    def add(self, s, t, g=1.0, pan=0.0):
-        i = int(round(t * SR))
-        if i >= len(self.x): return
-        if i < 0: s = s[-i:]; i = 0
-        s = s[: len(self.x) - i]; a = (pan + 1) * np.pi / 4
-        self.x[i:i + len(s), 0] += s * g * np.cos(a) * 1.414; self.x[i:i + len(s), 1] += s * g * np.sin(a) * 1.414
-
-
-def hall(x, d, damp, pre=.02, seed=1):
-    """高い音ほど早く消える残響"""
-    r = np.random.default_rng(seed); t = tt(d); y = np.zeros_like(x)
-    for c in range(2):
-        w = r.normal(0, 1, len(t)); ir = flt(w, 500) * 1.6 * np.exp(-t / (d * .24)) + flt(w, (500, damp), "band") * np.exp(-t / (d * .15))
-        ir *= np.minimum(1, t / .03); ir = np.concatenate([np.zeros(int(pre * SR)), ir]); y[:, c] = fftconvolve(x[:, c], ir / np.sqrt((ir ** 2).sum()))[: len(x)]
-    return y
 
 
 def swell(d, a, r): t = tt(d); return np.sin(np.pi / 2 * np.minimum(1, t / a)) ** 2 * np.sin(np.pi / 2 * np.clip((d - t) / r, 0, 1)) ** 2
@@ -139,210 +106,112 @@ bgm = st.x * 1.35 + ch.x * .75 + pn.x * 1.5 + lo.x * .50 + pc.x * .85 + os_.x * 
 bgm = (bgm + .55 * hall(st.x * .7 + ch.x * .9 + pn.x * 1.3 + os_.x * .35, 5.2, 4200, .03, 3) + .22 * hall(pc.x, 3.6, 2400, .02, 4)) * gate[:, None]
 
 # ---------------------------------------------------------------- 効果音
-# 音域は中音から低音（およそ50〜900Hz）。高い電子音や細かい打鍵音は使わず、数を絞って重さと間で聞かせる。
-# スマホでは200Hzより下が痩せるので、低い音には必ず250〜900Hzの倍音か胴鳴りを足す。
-fx, far, amb = Bus(), Bus(), Bus()                                       # fx=手前, far=遠くの空間音
-def root(t, base=38): m = CH[min(BARS - 1, max(0, int(t / BAR + .02)))][0]; return m + 12 * int(np.ceil((base - m) / 12))      # その小節の低音に音程を合わせる
-DM = [hz(m) for m in (45, 50, 53, 57, 60, 62)]                           # 110, 147, 175, 220, 262, 294Hz
-
-
-def wind(d, f0, f1, peak=.5, sharp=1.8):
-    """帯域が f0 から f1 へ動く風。d 秒のうち peak の位置で最大"""
-    t = tt(d); u = t / d; c = np.log2(f0) + (np.log2(f1) - np.log2(f0)) * u; w = nz(d); y = sum(flt(w, (b * .75, b * 1.35), "band") * np.exp(-((c - np.log2(b)) / .55) ** 2) / np.sqrt(b / 200) for b in (75, 125, 210, 350, 580, 950))
-    return y * np.where(u < peak, (u / peak) ** sharp, ((1 - u) / (1 - peak + 1e-9)) ** sharp)
-def boom(t0, g, m=None, d=1.3, pan=0, crack=.8, bus=None):               # 音程のある重い一打
-    m = root(t0) if m is None else m; t = tt(d); f = hz(m) * (1 + 1.2 * np.exp(-t / .020)); y = np.tanh(np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / (d * .27)) * 2.8) * .55
-    (bus or fx).add((y + flt(nz(d), (180, 850), "band") * np.exp(-t / .055) * crack) * np.minimum(1, t / .003), t0, g, pan)
-def knock(f, d=.18):                                                     # 厚い鉄や木を布越しに叩いた音
-    t = tt(d); y = sum(np.sin(2 * np.pi * f * r * t) * a * np.exp(-t / (d * q)) for r, a, q in ((1, 1, .34), (1.51, .55, .22), (2.42, .34, .13), (3.3, .16, .08)))
-    return (y + flt(R.normal(0, 1, len(t)), (f * .8, f * 3), "band") * np.exp(-t / .008) * .6) * np.minimum(1, t / .002)
-def hum(t0, d, m, g, pan=0, a=.25, r=.8, cut=620, bus=None): (bus or far).add(flt(vsaw(hz(m), d, 4) + vsaw(hz(m), d, -5) + .8 * np.sin(2 * np.pi * hz(m) * tt(d)), cut) * swell(d, a, r), t0, g, pan)
-def stone(f, d): t = tt(d); return (np.sin(2 * np.pi * f * (1 + .25 * np.exp(-t / .006)) * t) * .8 + flt(R.normal(0, 1, len(t)), (f * .8, min(f * 2.6, 1500)), "band") * .9) * np.exp(-t / (d * .24)) * np.minimum(1, t / .0015)
-def crunch(t0, d, g, lo_=110, hi_=900):                                  # 砕ける: 粗い塊の連なり
-    n = int(d * SR); p = (R.random(n) < 190 * np.exp(-tt(d)[:n] / (d * .3)) / SR) * R.uniform(.3, 1, n); y = flt(fftconvolve(p, np.exp(-tt(.02) / .004) * R.normal(0, 1, int(.02 * SR)))[:n], (lo_, hi_), "band") * 3
-    for s_ in (-1, 1): fx.add(np.roll(y, 310 * (s_ > 0)), t0, g, s_ * .5)
-def latch(t0, g=.3, pan=0):                                              # 重い留め具が噛む
-    for dt, f, a in ((0, 88, 1), (.040, 147, .85), (.066, 330, .40)): fx.add(knock(f, .20), t0 + dt, g * a, pan)
-def lock(t0, g=.09, pan=0):                                              # 照合できた合図: 低い2音
-    for dt, f in ((0, 146.83), (.11, 220.0)): fx.add(tone(f, .22, .012, .35) * np.exp(-tt(.22) / .09), t0 + dt, g * 1.5, pan)
+fx, far, amb = Bus(), Bus(), Bus()                                       # fx=手前の計器, far=遠くの空間音
+def tick(f, d=.018): t = tt(d); return (np.sin(2 * np.pi * f * t) + .5 * R.normal(0, 1, len(t))) * np.exp(-t / (d * .22))
 def tone(f, d, a=.004, h=.18): t = tt(d); return (np.sin(2 * np.pi * f * t) + h * np.sin(4 * np.pi * f * t)) * np.minimum(1, t / a) * np.minimum(1, (d - t) / .012)
-def servo(t0, d, f0, f1, g=.05, pan=0):                                  # 大きなモーター
-    t = tt(d); u = t / d; p = np.cumsum(f0 + (f1 - f0) * (3 * u ** 2 - 2 * u ** 3)) / SR
-    fx.add(flt(2 * (p % 1) - 1 + .7 * np.sin(4 * np.pi * p), 640) * np.sin(np.pi * u) ** .5 * (1 + .25 * np.sin(2 * np.pi * 19 * t)), t0, g, pan)
-def rush(t0, d, g, peak=.6, lo_=80, hi_=620):                            # カメラが空を切る
-    for c in (-1, 1): far.add(wind(d, lo_, hi_, peak), t0 + .012 * (c > 0), g * 2.0, c * .75)
-def subdrop(t0, g, d=1.8, f0=74, f1=27, tau=.7): t = tt(d); y = np.sin(2 * np.pi * np.cumsum(f1 + (f0 - f1) * np.exp(-t / .5)) / SR) * np.exp(-t / tau) * np.minimum(1, t / .006); fx.add(np.tanh(y * 2.2) * .5, t0, g)   # 歪ませて倍音を足す
-def tear(t0, d, g, s):                                                   # 映像の乱れ: 低い電源のうなりが途切れる
-    r = np.random.default_rng(s); n = int(d * SR); t = tt(d)[:n]; q = flt(np.repeat(r.random(n // 900 + 2) > .4, 900)[:n].astype(float), 300); y = flt((np.sign(np.sin(2 * np.pi * r.choice([55, 73.4, 98]) * t)) + r.normal(0, .8, n)) * q, (90, 850), "band") * np.exp(-t / (d * .5)); fx.add(y, t0, g, -.45); fx.add(np.roll(y, 330), t0, g, .45)
+def types(t0, n, g=.05, step=.03, lo_=1700, hi_=3300):
+    for i in range(n): fx.add(flt(tick(R.uniform(lo_, hi_)), 5200), t0 + i * step * R.uniform(.8, 1.25), g * R.uniform(.5, 1), R.uniform(-.4, .4))
+def latch(t0, g=.3, pan=0):                                              # 機械の留め具
+    for dt, f, a in ((0, 240, 1), (.035, 410, .7), (.052, 1900, .35)): x = tt(.09); fx.add((np.sin(2 * np.pi * f * x) + flt(nz(.09), (f * 1.5, f * 6), "band") * .9) * np.exp(-x / .014), t0 + dt, g * a, pan)
+def lock(t0, g=.09, pan=0):
+    for dt, f in ((0, 1174.7), (.075, 1760)): fx.add(tone(f, .055), t0 + dt, g, pan)
+def servo(t0, d, f0, f1, g=.05, pan=0):
+    t = tt(d); u = t / d; f = f0 + (f1 - f0) * (3 * u ** 2 - 2 * u ** 3); p = np.cumsum(f) / SR
+    fx.add((flt(2 * (p % 1) - 1, 1800) * .5 + np.sin(2 * np.pi * p * 2)) * np.sin(np.pi * u) ** .5 * (1 + .2 * np.sin(2 * np.pi * 37 * t)), t0, g, pan)
+def rush(t0, d, g, peak=.6, lo_=160, hi_=2600):                          # カメラが空を切る
+    t = tt(d); u = t / d; e = np.where(u < peak, (u / peak) ** 2.2, ((1 - u) / (1 - peak)) ** 1.6); w = nz(d); k = np.exp(-((u - peak) / .22) ** 2)
+    y = flt(w, (lo_, 700), "band") * 1.2 * (1 - .5 * k) + flt(w, (700, hi_), "band") * k * .7
+    for c in (-1, 1): far.add(y * e * (1 + c * .55 * np.tanh((u - peak) * 6)), t0, g, c * .8)
+def subdrop(t0, g, d=1.8, f0=74, f1=27): t = tt(d); y = np.sin(2 * np.pi * np.cumsum(f1 + (f0 - f1) * np.exp(-t / .5)) / SR) * np.exp(-t / .7) * np.minimum(1, t / .006); fx.add(np.tanh(y * 2.2) * .5, t0, g)   # 歪ませて倍音を足す
+def tear(t0, d, g, s):                                                   # 映像の乱れ
+    r = np.random.default_rng(s); n = int(d * SR); h = int(SR / r.choice([3100, 4700, 6200])); x = np.repeat(np.round(r.normal(0, 1, n // h + 2) * 2.5) / 2.5, h)[:n]; q = np.repeat(r.random(n // 700 + 2) > .45, 700)[:n]
+    y = flt(x * q, (380, 5200), "band") * np.exp(-tt(d)[:n] / (d * .4)); fx.add(y, t0, g, -.5); fx.add(np.roll(y, 230), t0, g, .5)
+def sonar(t0, g, m=74, pan=0): t = tt(1.6); far.add((np.sin(2 * np.pi * hz(m) * t) + .25 * np.sin(2 * np.pi * hz(m) * 2.003 * t)) * np.exp(-t / .22) * np.minimum(1, t / .006), t0, g, pan)
 def cable(t0, f, g, pan=0, d=2.4):                                       # 張った鋼材をはじく音
-    t = tt(d); y = sum(np.sin(2 * np.pi * f * n * np.sqrt(1 + .004 * n * n) * (1 + .02 * np.exp(-t / .05)) * t + n) * n ** -1.2 * np.exp(-t * (1.0 + .9 * n)) for n in range(1, 9)); far.add(y * np.minimum(1, t / .003), t0, g, pan)
+    t = tt(d); y = sum(np.sin(2 * np.pi * f * n * np.sqrt(1 + .004 * n * n) * (1 + .02 * np.exp(-t / .05)) * t + n) * n ** -1.1 * np.exp(-t * (1.0 + .9 * n)) for n in range(1, 11)); far.add(y * np.minimum(1, t / .002), t0, g, pan)
 def groan(t0, d, f, g, pan=0):                                           # 構造体のきしみ
     n = int(d * SR); t = tt(d)[:n]; rate = 20 + 26 * np.abs(np.sin(2 * np.pi * t * .6 + R.random() * 6)) + R.normal(0, 1, n).cumsum() * .008; p = (np.diff(np.floor(np.cumsum(rate) / SR), prepend=0) > 0) * R.uniform(.4, 1, n)
     y = sum(flt(p, (f * r * .982, f * r * 1.018), "band") * a for r, a in ((1, 1), (1.62, .7), (2.41, .45), (3.7, .2))); far.add(y / (np.abs(y).max() + 1e-9) * np.sin(np.pi * t / d) ** .8, t0, g, pan)
 def horn(t0, d, g, f=87.3):                                              # 遠い汽笛
     t = tt(d); y = flt(sum(np.sin(2 * np.pi * f * n * (1 - .03 * np.exp(-t / .12)) * t + n) / n ** 1.15 for n in range(1, 9)), 520) * swell(d, .30, .7); far.add(y, t0, g, -.35); far.add(y, t0 + .021, g, .35)
-def stamp(t0, g): subdrop(t0, g, 1.4, 95, 31); boom(t0, g * .8, 38, .9); latch(t0 + .01, g * .6)
-
+def stamp(t0, g): subdrop(t0, g, 1.4, 95, 31); latch(t0, g * .7); x = tt(.5); fx.add(flt(nz(.5), 1300) * np.exp(-x / .06), t0, g * .5)
 
 def shutter(t0, d, g=.30):
-    """航空写真: 重い幕が落ち、フィルムが巻かれる"""
-    for dt, lo_, hi_, a in ((0, 240, 1100, 1), (.022, 340, 1500, .55), (.090, 170, 800, .85)): x = tt(.09); fx.add(flt(nz(.09), (lo_, hi_), "band") * np.exp(-x / .013), t0 + dt, g * a * 1.35, .08)
-    x = tt(.24); fx.add(np.sin(2 * np.pi * (62 + 70 * np.exp(-x / .012)) * x) * np.exp(-x / .055), t0, g * 1.15)
-    for q in range(int(max(0, d - .16) / .046)): fx.add(knock(196 + 24 * (q % 2), .05), t0 + .15 + q * .046, g * .20, .3 - .04 * q)
-
-
-def spread(n, w):                                                        # 量の曲線 w に従って n 個の位置（0..1）を選ぶ
-    w = np.maximum(np.asarray(w, float), 0); return np.interp((np.arange(n) + R.random(n)) / n, np.r_[0, np.cumsum(w) / max(w.sum(), 1e-9)], np.linspace(0, 1, len(w) + 1)) if w.sum() > 0 else np.zeros(0)
-
-
-def swarm(e, w, g, n, n_land, f_lo=105, f_hi=480, long=1.0):
-    """粒の群れ: 砂利と砂の重い流れ。速さ=量と大きさ、浮いた高さ=音の高さ、着地=低い打音"""
-    q = {k: np.array(v) for k, v in e[w].items()}; fps = e["fps"]; v = np.convolve(q["speed"], np.ones(3) / 3, "same"); v = np.minimum(v / np.percentile(v, 97), 1) ** .8; lift = q["lift"] / max(q["lift"].max(), 1e-6); d = len(v) / fps; at_ = lambda c, u: np.interp(u * (len(v) - 1), np.arange(len(v)), c)
-    m = int(d * SR); x = np.arange(m) / SR * fps; E = flt(np.interp(x, np.arange(len(v)), v), 14); B = np.interp(x, np.arange(len(v)), .15 + .85 * v * (.4 + .6 * lift)); p = np.interp(x, np.arange(len(v)), q["pan"])
-    for s_ in (-1, 1):                                                   # 空気と砂の流れ。粗い揺れをかけて粒立ちを出す
-        grain = .45 + 1.1 * np.abs(flt(R.normal(0, 1, m), 34)) / .03; nzs = R.normal(0, 1, m); y = sum(flt(nzs, (c * .75, c * 1.35), "band") * np.exp(-((B * 3.2 - k) / 1.0) ** 2) / (c / 150) ** .35 for k, c in enumerate((95, 165, 290, 500, 820))); far.add(y * np.minimum(grain, 2.2) * E * np.clip(1 + s_ * p * 1.2, .2, 2), e["t"], g * .75, s_ * .8)
-    for u in spread(n, v):
-        k = float(at_(v, u)); h = float(at_(lift, u)); f = f_lo * (f_hi / f_lo) ** np.clip(h * .75 + R.normal(.12, .2), 0, 1); (far if R.random() < .4 else fx).add(stone(f, R.uniform(.05, .13) * long * (200 / f) ** .3), e["t"] + u * d, g * R.uniform(.3, 1) * (.3 + .7 * k), np.clip(at_(q["pan"], u) + at_(q["wide"], u) * 1.6 * R.normal(0, .6), -.95, .95))
-    for u in spread(n_land, q["land"]): fx.add(knock(DM[R.integers(0, 5)], R.uniform(.10, .20)), e["t"] + u * d, g * .55 * R.uniform(.4, 1), np.clip(at_(q["pan"], u) + R.normal(0, .5), -.9, .9))
-
-
-def suck(t1, d, g):                                                      # 吸い戻される（t1 で止まる）
-    for s_ in (-1, 1): far.add(wind(d, 85, 640, .985, 2.6), t1 - d, g * 2.4, s_ * .55)
-
-
-def decode(e):
-    """英数字の解読: 低いデータの脈。1/15秒ごとに音程が跳び、決まった文字の分だけ静まって、低い打音で確定"""
-    n, c = e["n"], e["cps"]; d = (n + 5) / c; m = int(np.ceil(d * 15)); g = .066 * (e["px"] / 45) ** .8; r0 = hz(root(e["t"])); f = np.repeat([r0 * R.choice([1, 1, 1.5, 2, 2, 3]) for _ in range(m)], SR // 15); k = 1 - np.clip(np.arange(len(f)) / SR * c - 5, 0, n) / n; gate_ = flt(np.repeat((R.random(m) < .85).astype(float), SR // 15), 40)
-    fx.add(flt(2 * ((np.cumsum(f) / SR) % 1) - 1, 880) * gate_ * (.2 + .8 * k) * np.minimum(1, (len(f) - np.arange(len(f))) / 900), e["t"], g, e["pan"] * .7)
-    fx.add(knock(r0 * 3, .16), e["t"] + d, g * 1.7, e["pan"] * .7)
-    if e["px"] >= 100: boom(e["t"] + d, .20, None, 1.1)
-
-
-last_type = [-9.0]
-def typed(e):
-    """日本語の字送り: 1字ずつは鳴らさず、毎秒14回までの低い刻みにまとめ、行の終わりを1つ打つ"""
-    near = e["t"] - last_type[0] < .13; last_type[0] = e["t"]; g = .076 * (e["px"] / 45) ** 1.1 * (.35 if near else 1) * (.6 if e["px"] < 35 else 1); d = e["n"] / e["cps"]; m = max(1, int(d * 14)); r0 = hz(root(e["t"]))
-    for i in range(m): fx.add(knock(r0 * 3 * (1 + .04 * (i % 2)), .07), e["t"] + d * (i + .3) / m, g * R.uniform(.6, .9), np.clip(e["pan"] * .7 + .2 * (i / m - .5), -.9, .9))
-    fx.add(knock(r0 * 2, .18), e["t"] + d, g * 1.6, e["pan"] * .7)
-
-
-def plate(e): g = .15 * (e["px"] / 90) ** .6; fx.add(wind(.30, 120, 560, .55, 1.2), e["t"] - .06, g * 1.6, e["pan"] * .6); fx.add(knock(98, .26), e["t"] + .17, g * 1.7, e["pan"] * .5); fx.add(knock(220, .12), e["t"] + .185, g * .7, e["pan"] * .5)      # 重い板が滑って止まる
-def swipe(t0, d, g):                                                     # 帯が左から右へ走る
-    for s_, dt in ((-.6, 0), (.6, d * .35)): fx.add(wind(d, 130, 620, .45, 1.2), t0 + dt, g * 1.4, s_)
-def reel(t0, d, g):                                                      # 日付の輪が重く回って止まる
-    for i in range(6): fx.add(knock(247 + 26 * (i % 2), .08), t0 + d * (1 - (1 - i / 6) ** .55), 1.4 * g * (.6 + .4 * i / 6), .45)
-    fx.add(knock(110, .22), t0 + d, g * 1.8, .45)
-def dim(e):                                                              # 寸法線が両端へ伸びて止まる
-    d = .55; t = tt(d); u = 1 - 2.0 ** (-10 * t / .8); y = flt(2 * ((np.cumsum(62 + 70 * u + 50 * e["len"] * u) / SR) % 1) - 1, 900) * np.exp(-t / .20) * np.minimum(1, t / .01)
-    for s_ in (-1, 1): fx.add(y, e["t"], .110, np.clip(e["pan"] + s_ * .6, -.9, .9)); fx.add(knock(220, .22), e["t"] + .30, .17, np.clip(e["pan"] + s_ * .7 * e["len"], -.95, .95))
-def assemble(e):                                                         # 散らばった線が揃う
-    for u in R.random(26) ** 1.5: fx.add(stone(R.uniform(130, 560), R.uniform(.04, .08)), e["t"] + .02 + u * e["len"], .085 * R.uniform(.4, 1), R.uniform(-.9, .9) * (1 - .6 * u))
-    latch(e["t"] + e["len"] + .02, .20)
-def ring(e, n):                                                          # 走査の輪が街へ広がる: 低いソナー
-    t = tt(2.0); m = root(e["t"], 43) + (0 if n % 2 == 0 else 7); far.add((np.sin(2 * np.pi * hz(m) * t) + .75 * np.sin(4 * np.pi * hz(m) * t) + .45 * np.sin(6 * np.pi * hz(m) * t)) * np.exp(-t / .38) * np.minimum(1, t / .012), e["t"], .115 * e["a"], .3 if n % 2 == 0 else -.3)
-    for s_ in (-1, 1): far.add(wind(1.4, 700, 120, .10, 1.4), e["t"] + (0 if s_ < 0 else .013), .20 * e["a"], s_ * .8)
-def trace(e):                                                            # 船が端から描き上がる: 線の多い所ほど強いうなり
-    w = np.array(e["d"]); t = tt(e["len"]); u = t / e["len"]; a = np.interp(u, np.linspace(0, 1, len(w)), w); fx.add(flt(2 * ((np.cumsum(55 + 55 * u) / SR) % 1) - 1, (120, 1000), "band") * (.3 + .7 * a) * (.7 + .3 * np.sin(2 * np.pi * 15 * t)) * np.minimum(1, t / .05), e["t"], .230, -.1)
-    for v in spread(38, w + .08): fx.add(stone(220 + 380 * v, .07), e["t"] + v * e["len"], .130 * R.uniform(.4, 1), -.6 + 1.2 * v)
-    for i, v in enumerate(spread(6, w + .05)): fx.add(knock(DM[i] * 1.5, .20), e["t"] + v * e["len"], .120, -.6 + 1.2 * v)
-def rise(e):                                                             # 仮の支えが下から組み上がる: 鉄骨
-    for v in spread(18, np.array(e["d"]) + .10): (far if R.random() < .35 else fx).add(knock(R.choice([98, 110, 147, 175]) * (1 + .35 * v), R.uniform(.20, .38)), e["t"] + v * e["len"], .135 * R.uniform(.45, 1), R.uniform(-.1, .85))
-    for s_ in (-1, 1): far.add(wind(e["len"], 80, 330, .85, 1.3), e["t"], .13, s_ * .5)
-def pulse(e):                                                            # 鋼棒の張力が、中央から両端へ流れる
-    d = e["len"] * .62; t = tt(d); u = t / d; f = hz(root(e["t"])); y = (flt(2 * ((f * t) % 1) - 1, (90, 640), "band") + .5 * np.sin(4 * np.pi * f * t)) * np.sin(np.pi * u ** .5) ** 2 * (1 + .4 * np.sin(2 * np.pi * 14 * t))
-    for s_ in (-1, 1): p = s_ * u * .95; i = int(e["t"] * SR); n = min(len(y), len(far.x) - i); an = (p[:n] + 1) * np.pi / 4; far.x[i:i + n, 0] += y[:n] * np.cos(an) * .13; far.x[i:i + n, 1] += y[:n] * np.sin(an) * .13
+    """航空写真: 幕が落ち、フィルムが送られる"""
+    for dt, lo_, hi_, a in ((0, 700, 3200, 1), (.018, 1800, 6200, .6), (.085, 500, 2400, .75)): x = tt(.07); fx.add(flt(nz(.07), (lo_, hi_), "band") * np.exp(-x / .009), t0 + dt, g * a, .08)
+    x = tt(.16); fx.add(np.sin(2 * np.pi * (62 + 60 * np.exp(-x / .01)) * x) * np.exp(-x / .04), t0, g * .9)
+    for q in range(int(max(0, d - .14) / .021)): fx.add(flt(tick(2050 + 160 * (q % 3), .010), 4200), t0 + .13 + q * .021, g * .14, .3 - .02 * q)
+def dust(t0, d, n, g, env, lo_=1400, hi_=6800, wet=.45):
+    """粒の群れ: 短い粒音を密度の曲線どおりに撒く。env(0..1)=密度と大きさ"""
+    u = np.linspace(0, 1, 400); w = env(u); pick = np.interp(R.random(n), np.cumsum(w) / w.sum(), u)
+    for v in pick:
+        k = float(env(np.array([v]))[0]); q = R.uniform(.006, .022); t = tt(q); f = R.uniform(lo_, hi_); (far if R.random() < wet else fx).add((np.sin(2 * np.pi * f * t) * .6 + R.normal(0, 1, len(t)) * .7) * np.sin(np.pi * t / q) ** 2, t0 + v * d, g * R.uniform(.3, 1) * (.3 + .7 * k), R.uniform(-.95, .95))
+    t = tt(d); y = flt(nz(d), (lo_ * .8, hi_), "band") * env(t / d)
+    for c in (-1, 1): far.add(np.roll(y, 311 * c), t0, g * .28, c * .7)
 
 
 CUT = [0, 8, 10, 16, 20, 24, 28, 48, 60, 72, 84]
 for n, q in enumerate(CUT):
-    t0 = at(0, q); tear(t0 - .03, .26, .10, n); split_ = q == at(SC["split"][0]) / BEAT; subdrop(t0, .40 if q in (0, 28, 72, 84) else .26, tau=.16 if split_ else .7); boom(t0, .20, None, .5 if split_ else 1.0)      # 争点の前は余韻を残さない（左の音だけ大きく聞こえないように）
-    if q and q != 10: rush(t0 - .55, .90, .15)
+    t0 = at(0, q); tear(t0 - .03, .20, .10, n); subdrop(t0, .40 if q in (0, 28, 72, 84) else .26); types(t0 + .05, 8, .035)
+    if q and q != 10: rush(t0 - .50, .85, .17)
+for bar in range(BARS):
+    if bar not in (10, 22, 23): sonar(at(bar), .055, 74 if bar % 2 == 0 else 69, .4 if bar % 2 else -.4)
 # 写真と粒（時刻は topic の look）
 for p in T["look"]["photos"]:
     for n, q in enumerate(p["steps"]):
-        if n == 0 or p["beat"]: shutter(at(0, p["beat"] + q["at"]), (p["steps"][n + 1]["at"] if n + 1 < len(p["steps"]) else p["len"]) * BEAT - q["at"] * BEAT, .44 if n == 0 else .36)
-# 粒: 動きの実測値から
-mark = [(fx.x.copy(), far.x.copy())]
-for e in [q for q in EV if q["k"] == "grains"]:
-    t0, k = e["t"], e["kind"]
-    if k == "form":                                                      # 写真が砕け、砂嵐になり、線の上に降りて固まる
-        crunch(t0, .45, .30); boom(t0, .30, 38, 1.0); swarm(e, "c", .108, 230, 26); swarm(e, "s", .080, 40, 10); suck(t0 + 1.30, .80, .08)
-        boom(t0 + 1.30, .42, 38, 1.6); latch(t0 + 1.30, .26)
-        for m, p in ((38, 0), (45, -.4), (50, .4), (57, .1)): hum(t0 + 1.28, 2.0, m, .036, p, .04, 1.7, 700)
-    if k == "burst":                                                     # 街だけが押され、遠い順に戻る。船は低く震えるだけ
-        crunch(t0, .9, .50, 90, 820); boom(t0, .55, 38, 2.2)
-        for s_ in (-1, 1): far.add(wind(1.7, 620, 70, .04, 1.5), t0 + .010 * (s_ > 0), .46, s_ * .9)
-        swarm(e, "c", .190, 280, 30, 85, 420, 1.3); hum(t0 + .05, 1.8, 38, .10, 0, .02, 1.5, 420); suck(t0 + 2.02, .95, .09); boom(t0 + 2.02, .26, 38, 1.2); latch(t0 + 2.03, .24)
-    if k == "drift":                                                     # ほどける: 低い弦のような響きが少しずつずれ、決まらないまま半分もどる
-        for i, (m, p) in enumerate(((45, -.5), (57, .5), (62, -.2), (64, .3))): hum(t0 + .10 + .36 * i, 3.6 - .36 * i, m, (.038, .046, .044, .038)[i], p, .8, 1.2, 900)
-        swarm(e, "s", .110, 100, 0, 200, 560, 2.2); swarm(e, "c", .090, 80, 12, 90, 330, 1.6); far.add(wind(2.8, 90, 330, .5, 1.2), t0 + .8, .20, .2)
-mark.append((fx.x.copy(), far.x.copy()))
-# 図面・文字・数字: 画面の出来事の表どおりに
-rn = 0
-for e in EV:
-    k = e["k"]
-    if k == "ring": ring(dict(e, a=e["a"] * (.3 if abs(e["t"] - at(SC["split"][0])) < .02 else 1)), rn); rn += 1      # 争点の頭は控えめに（左右の音量を揃える）
-    elif k == "count":                                                   # 数え上げ: 3回に1回だけ打ち、止まった所を重く
-        nx = [q for q in EV if q["k"] == "count" and 0 < q["t"] - e["t"] < .2]; e["n"] = len([q for q in EV if q["k"] == "count" and 0 < e["t"] - q["t"] < .8])
-        if not nx: boom(e["t"], .26, None, .9); lock(e["t"] + .06, .060, e["pan"] * .5)
-        elif e["n"] % 3 == 0: fx.add(knock(196 + 9 * min(e["n"], 18), .10), e["t"], .17, e["pan"] * .6)
-    elif k == "dash":
-        if e["i"] % 2 == 0: fx.add(knock(196 * 2 ** (e["i"] / 14), .14), e["t"], .22, -.1 + .02 * e["i"])
-    elif k in ("decode", "type", "plate", "dim", "assemble", "trace", "rise", "pulse"): dict(decode=decode, type=typed, plate=plate, dim=dim, assemble=assemble, trace=trace, rise=rise, pulse=pulse)[k](e)
-mark.append((fx.x.copy(), far.x.copy()))
+        if n == 0 or p["beat"]: shutter(at(0, p["beat"] + q["at"]), (p["steps"][n + 1]["at"] if n + 1 < len(p["steps"]) else p["len"]) * BEAT - q["at"] * BEAT, .30 if n == 0 else .24)
+for e in T["look"]["grains"]:
+    t0 = at(0, e["beat"])
+    if e["kind"] == "form": dust(t0, 1.6, 620, .060, lambda u: np.sin(np.pi * np.clip(u, 0, 1) ** .7) ** 1.3); lock(t0 + 1.30, .07); latch(t0 + 1.30, .16)            # 舞い上がり、線に収まって留まる
+    if e["kind"] == "burst": dust(t0 + .02, 2.1, 760, .055, lambda u: np.exp(-3.2 * np.clip(u, 0, 1)) * np.minimum(1, u / .03), 900, 5200)
+    if e["kind"] == "drift": dust(t0, 3.6, 700, .034, lambda u: np.sin(np.pi * np.clip(u, 0, 1) ** .8) ** 1.1, 2200, 8200, .8)
 # 導入: 降りていくカメラ、標定、船の名前へ
-horn(.15, 3.0, .034); rush(.0, 3.6, .13, .45, 70, 420); servo(.10, 1.6, 98, 52, .050, .3); latch(at(1), .26); lock(at(1) + .14)
+horn(.15, 3.0, .030); rush(.0, 3.6, .15, .45, 90, 1500); servo(.10, 1.6, 180, 92, .030, .3); latch(at(1), .24); lock(at(1) + .12); types(at(1) + .05, 7, .04)
 # 照合: 走査して描き上がる。広い体育館で球が弾む記憶
-a = at(SC["id"][0], 2); servo(a, 1.5, 65, 131, .045, .2); latch(a + .3, .26)
+a = at(SC["id"][0], 2); t = tt(1.6); fx.add(flt(nz(1.6), (500, 2600), "band") * np.sin(np.pi * t / 1.6) ** 1.5 * (.6 + .4 * np.sign(np.sin(2 * np.pi * 23 * t))), a, .055, -.2); servo(a, 1.5, 240, 520, .028, .2); latch(a + .3, .26)
+for r in range(4): types(a + .8 + r * .18, 5, .045, .022)
 u, h = a + 1.9, .40
 while h > .07:
-    x = tt(.34); far.add((np.sin(2 * np.pi * (78 + 44 * np.exp(-x / .012)) * x) * np.exp(-x / .06) + np.sin(2 * np.pi * 390 * x) * np.exp(-x / .024) * .30) * (.35 + h), u, .20, .25); u += h; h *= .74
+    x = tt(.30); far.add((np.sin(2 * np.pi * (78 + 40 * np.exp(-x / .012)) * x) * np.exp(-x / .05) + np.sin(2 * np.pi * 860 * x) * np.exp(-x / .018) * .22) * (.35 + h), u, .17, .25); u += h; h *= .74
 # かたち: 寸法線が伸び、数字が上がる
 for i in range(3):
-    t0 = at(SC["form"][0] + i); servo(t0 + .05, .70, 58 + 8 * i, 117 + 14 * i, .050, -.3 + .3 * i); latch(t0 + .74, .20, .3 - .3 * i)
-for q in range(4): boom(at(SC["form"][0] + 2, q / 2) + .08, .30, 38 + (0, 7, 0, 7)[q], .8, (-.5, .5, .5, -.5)[q])      # 柱が1本ずつ灯る
+    t0 = at(SC["form"][0] + i); servo(t0 + .05, .70, 150 + 30 * i, 420 + 60 * i, .036, -.3 + .3 * i); latch(t0 + .74, .17, .3 - .3 * i)
+    for q in range(14): fx.add(tick(1500 + 60 * q, .012), t0 + .03 + .66 * (q / 14) ** .7, .055, -.2 + .03 * q)
+for q in range(4): subdrop(at(SC["form"][0] + 2, q / 2) + .08, .20, .5, 88, 48); lock(at(SC["form"][0] + 2, q / 2) + .08, .035, (-.6, .6, .6, -.6)[q])
 # 経緯: 1行ごとに重い遮断器。解体で全部抜ける
 h0 = SC["log"][0]
-for n, e in enumerate(T["log"]): t0 = at(h0, e["beat"]); boom(t0, .30, None, .9, (-.15, .15)[n % 2]); latch(t0 + .02, .30, (-.2, .2)[n % 2]); swipe(t0, .28, .13 if n != 4 else .05); reel(t0 + .04, .34, .085 if n != 4 else .04)
-td = at(h0, 12); subdrop(td, .62, 2.6, 88, 24); groan(td + .15, 2.2, 118, .20, -.3); groan(td + .9, 1.9, 176, .13, .4)
-x = tt(2.4); far.add(flt(nz(2.4), (60, 420), "band") * np.exp(-x / .7) * np.minimum(1, x / .02), td, .34)
+for n, e in enumerate(T["log"]): t0 = at(h0, e["beat"]); latch(t0, .30, (-.2, .2)[n % 2]); types(t0 + .05, 9, .045, .024); fx.add(flt(nz(.25), 900) * np.exp(-tt(.25) / .05), t0, .10)
+td = at(h0, 12); subdrop(td, .62, 2.6, 88, 24); groan(td + .15, 2.2, 118, .16, -.3); groan(td + .9, 1.9, 176, .10, .4)
+x = tt(2.4); far.add(flt(nz(2.4), (60, 420), "band") * np.exp(-x / .7) * np.minimum(1, x / .02), td, .30)
+for _ in range(300):
+    v = R.random() ** 1.5 * 2.2; d = R.uniform(.012, .05); t = tt(d); f = R.uniform(260, 2600); (far if R.random() < .6 else fx).add((np.sin(2 * np.pi * f * t) + R.normal(0, 1, len(t)) * .6) * np.exp(-t / (d * .22)), td + .04 + v, .050 * np.exp(-v * .8), R.uniform(-.9, .9))
 # 争点: 左右に同じ音・同じ大きさ
 a = SC["split"][0]
-swipe(at(a, 0) + .02, .5, .09); fx.add(knock(147, .14), at(a, 0) + .40, .13)      # 中央の線が下りる
-keep, fx = fx, Bus(); latch(.1, .24); boom(.1, .22, 38, 1.0); hum(.1, 1.8, 50, .110, 0, .16, 1.4, 900, fx); side = fx.x[: int(2.2 * SR)].mean(1); fx = keep      # 左右に同じ波形を置く
-for q, p in ((1.4, -.8), (3.4, .8)): fx.add(side, at(a, q) - .1, 1.0, p)      # 半分ずつ灯る
+for q, p in ((1.4, -.8), (3.4, .8)): latch(at(a, q), .22, p); lock(at(a, q) + .1, .05, p); types(at(a, q) + .16, 10, .035)
 # 工法: 張力と、支える油圧
-a = SC["method"][0]; cable(at(a, 1.2), 73.4, .19, -.3); cable(at(a, 1.2) + .05, 110, .11, .3); groan(at(a, 2.4), 2.0, 152, .13, .4)
-t0 = at(a, 4.8); fx.add(wind(1.1, 520, 150, .08, 1.3), t0, .20, .4); servo(t0, 1.0, 46, 82, .080, .4); latch(t0 + 1.0, .28, .4)
-for q in (5, 7): latch(at(a, q), .18, -.3)
-groan(at(a, 8), 1.8, 104, .13, -.4)
+a = SC["method"][0]; cable(at(a, 1.2), 98, .15, -.3); cable(at(a, 1.2) + .05, 146.8, .08, .3); groan(at(a, 2.4), 2.0, 152, .10, .4); types(at(a, 1.2) + .2, 8, .04)
+t0 = at(a, 4.8); x = tt(1.1); fx.add(flt(nz(1.1), (1100, 4200), "band") * np.minimum(1, x / .05) * np.exp(-x / .35), t0, .045, .4); servo(t0, 1.0, 70, 118, .055, .4); latch(t0 + 1.0, .24, .4)
+for q in (5, 7): latch(at(a, q), .14, -.3); types(at(a, q) + .04, 7, .04)
+groan(at(a, 8), 1.8, 104, .10, -.4)
 # 裁判所: 街を渡る線、標定、期日の刻印
-a = at(SC["court"][0]); rush(a - .1, 2.1, .20, .55, 75, 560); servo(a + .7, 1.05, 55, 110, .070); lock(a + 1.76, .08, -.3); latch(a + 1.75, .24, -.3); stamp(at(SC["court"][0] + 1) + .08, .42)
-for i in range(8): fx.add(knock(147 if i % 2 else 110, .14), at(SC["court"][0] + 1, i), .13 if i % 2 else .17, -.2 if i % 2 else .2)      # 期限までの時計
+a = at(SC["court"][0]); rush(a - .1, 2.1, .24, .55, 80, 1900); servo(a + .7, 1.05, 130, 330, .045); lock(a + 1.76, .10, -.3); latch(a + 1.75, .2, -.3); stamp(at(SC["court"][0] + 1) + .08, .42); types(at(SC["court"][0] + 1) + .1, 10, .05)
+for i in range(16): fx.add(flt(tick(2300 if i % 2 else 1750, .03), 3600), at(SC["court"][0] + 1, i / 2), .055 if i % 2 else .075, -.25 if i % 2 else .25)   # 期限までの秒針
 # 締め: 引いていく空、遠い汽笛、通信を閉じる
-a = at(SC["last"][0]); latch(a + .1, .26); rush(a + .3, 5.2, .10, .7, 70, 320); horn(a + 1.9, 2.6, .024, 77.8); subdrop(44.3, .26, .7); fx.add(knock(98, .4), 44.32, .20)
+a = at(SC["last"][0]); latch(a + .1, .22); types(a + 2 * BEAT, 14, .022, .05); rush(a + .3, 5.2, .11, .7, 80, 900); horn(a + 1.9, 2.6, .020, 77.8); subdrop(44.3, .22, .7); x = tt(.30); fx.add(flt(nz(.30), (700, 3600), "band") * np.exp(-x / .05), 44.35, .06)
 # 船の上が静かな海辺: 風と波、通信の地鳴り
-n = tt(BARS * BAR); w = flt(nz(BARS * BAR), (65, 420), "band"); sea = flt(nz(BARS * BAR), (140, 800), "band") * np.clip(np.sin(2 * np.pi * n / 8.2 - 1), 0, 1) ** 2
+n = tt(BARS * BAR); w = flt(nz(BARS * BAR), (90, 700), "band"); sea = flt(nz(BARS * BAR), (300, 2200), "band") * np.clip(np.sin(2 * np.pi * n / 8.2 - 1), 0, 1) ** 2
 lev = np.interp(n, [0, 1, 7, 9, 20, 24, 38, 41, 45], [1, 1, .8, .35, .35, .4, .4, 1, 1])
-for c, k in ((-.7, 0), (.7, 12007)): amb.add(np.roll(w, k) * (.6 + .4 * np.sin(2 * np.pi * n / 6.3 + c)) * lev, 0, .045, c); amb.add(np.roll(sea, k) * lev, 0, .030, c)
-amb.add((np.sin(2 * np.pi * 50 * n) + .4 * np.sin(2 * np.pi * 150 * n)) * .5, 0, .010)
-# 声の前後: 分析官は無線の開閉、システムは短い応答音。どちらも低く小さく
+for c, k in ((-.7, 0), (.7, 12007)): amb.add(np.roll(w, k) * (.6 + .4 * np.sin(2 * np.pi * n / 6.3 + c)) * lev, 0, .040, c); amb.add(np.roll(sea, k) * lev, 0, .020, c)
+amb.add((np.sin(2 * np.pi * 50 * n) + .4 * np.sin(2 * np.pi * 150 * n)) * .5 + flt(nz(BARS * BAR), (2500, 6000), "band") * .10, 0, .010)
+# 声の前後: 分析官は無線の開閉、システムは短い応答音
 for l in VO:
-    if l["id"][-1] == "M": x = tt(.09); fx.add(flt(nz(.09), (220, 900), "band") * np.exp(-x / .020), l["start"] - .10, .075, .1)
-    else: fx.add(tone(220, .11, .010, .3) * np.exp(-tt(.11) / .05), l["start"] - .14, .045, -.1)
-def soft(x):                                                             # 1.6kHzより上はなだらかに落とし、最低音を少し引いて、胴鳴り（260〜950Hz）を持ち上げる
-    return np.stack([flt(flt(v + 1.0 * flt(v, (260, 950), "band", 1) - .30 * flt(v, 105, o=1), 1600), 3400, o=1) for v in x.T], 1)
-def bus(a, b): a, b = soft(a), soft(b); return a + b * .55 + .70 * hall(b, 4.8, 1500, .03, 7) + .12 * hall(a, 2.2, 1500, .015, 8)
-sfx = bus(fx.x, far.x) + amb.x; parts = [("bgm.wav", bgm), ("sfx.wav", sfx)]
-if "--stems" in sys.argv:                                                # 効果音を3本に分けて書き出す（足すと sfx.wav と同じ）
-    g, d = (bus(*(q - p for p, q in zip(mark[i], mark[i + 1]))) for i in (0, 1)); parts += [("sfx_grains.wav", g), ("sfx_data.wav", d), ("sfx_other.wav", sfx - g - d)]
-
-
-def finish(x):
-    x = np.stack([flt(x[:, c], 26, "high") for c in range(2)], 1)[:N]; f = np.ones(N); m = int(.005 * SR); f[:m] = np.linspace(0, 1, m); n = int(.45 * SR); f[-n:] = np.linspace(1, 0, n) ** 1.3
-    return x * f[:, None]
+    if l["who" if "who" in l else "id"][-1] == "M":
+        x = tt(.07); fx.add(flt(nz(.07), (900, 3400), "band") * np.exp(-x / .016), l["start"] - .10, .055, .1)
+    else:
+        for dt, f in ((0, 1318.5), (.045, 1975.5)): fx.add(tone(f, .035, .003, .05), l["start"] - .13 + dt, .030, -.1)
+sfx = fx.x + amb.x + far.x * .55 + .75 * hall(far.x, 4.8, 3200, .03, 7) + .14 * hall(fx.x, 2.2, 5000, .015, 8)
 
 
 out = sys.argv[1]; os.makedirs(out, exist_ok=True)
-for fn, x in parts:
+for fn, x in (("bgm.wav", bgm), ("sfx_base.wav", sfx)):
     y = finish(x); wavfile.write(os.path.join(out, fn), SR, y.astype(np.float32)); print(fn, len(y) / SR, "peak", round(float(np.abs(y).max()), 2), "rms", round(float(np.sqrt((y ** 2).mean())), 4))

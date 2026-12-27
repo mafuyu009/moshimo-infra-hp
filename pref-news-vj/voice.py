@@ -8,7 +8,7 @@
   python3 voice.py fx VC WET [強さ]      voice-convert で変えた声に、質感だけを足す（高さと声質は触らない）
   python3 voice.py check WET            各行が枠に収まるか
   python3 voice.py mix - OUT            声なしだけを作る（mix_novoice.wav）
-  python3 voice.py mix WET OUT          OUT/bgm.wav と OUT/sfx.wav に重ねる → mix.wav, vo.wav, mix_novoice.wav と、字幕の波形用の vo_env.json
+  python3 voice.py mix WET OUT          OUT の bgm.wav・sfx_base.wav・sfx_*.wav に重ねる → mix.wav, vo.wav, mix_novoice.wav と、字幕の波形用の vo_env.json
 声は1行1ファイル（01F.wav 02M.wav …）。前後の無音は自動で切る。
 """
 import json, os, re, subprocess, sys
@@ -163,16 +163,14 @@ def master(p, x, to=-14.0):
     wavfile.write(p, SR, (x * 32767).astype(np.int16)); i, k = lufs(p); print(os.path.basename(p), f"{i:.1f} LUFS  ピーク {k:.1f} dBFS"); return x
 
 
-def yield_to(bg, se, depth):
-    """効果音が鳴る瞬間だけ、BGMの80Hz〜1.2kHzを最大 depth dB 引かせる（低い音どうしが団子にならないように）"""
-    m = lambda x, tc: np.sqrt(sosfilt(butter(1, 1 / (2 * np.pi * tc) / (SR / 2), output="sos"), (np.stack([flt(x[:, c], (80, 1200), "band") for c in range(2)]) ** 2).mean(0)).clip(1e-12))
-    d = 20 * np.log10(m(se, .045) / m(bg, .40)); g = np.clip((d + 6) / 12, 0, 1) * depth; k = int(.030 * SR); g = np.concatenate([g[k // 2:], np.zeros(k // 2)])      # 少し先読みする
-    b = np.stack([flt(bg[:, c], (80, 1200), "band", 1) for c in range(2)], 1); return bg + b * (10 ** (-g / 20) - 1)[:, None]
+def layers(out):
+    """効果音 = 土台（score.py）+ 追加の層（sfx_add.py）。土台の大きさは変えず、層ごとの倍率だけで調整する"""
+    G = J["mix"]; r = lambda k: wavfile.read(f"{out}/{k}.wav")[1].astype(np.float64); return G["sfx"] * (r("sfx_base") + sum(g * r("sfx_" + k) for k, g in G["add"].items()))
 
 
 def mix(wet, out):
-    G = J["mix"]; bg = wavfile.read(f"{out}/bgm.wav")[1].astype(np.float64); se = wavfile.read(f"{out}/sfx.wav")[1].astype(np.float64); N = len(bg)
-    bg *= G["bgm"] / np.sqrt((bg ** 2).mean()); se *= G["sfx"]; bg = yield_to(bg, se, G["yield"]); vo = np.zeros((N, 2)); on = np.zeros(N); fr = {}
+    G = J["mix"]; bg = wavfile.read(f"{out}/bgm.wav")[1].astype(np.float64); se = layers(out); N = len(bg)
+    bg *= G["bgm"] / np.sqrt((bg ** 2).mean()); vo = np.zeros((N, 2)); on = np.zeros(N); fr = {}
     if wet == "-": return master(f"{out}/mix_novoice.wav", bg + se, -14.0) is not None
     for l in L:
         x = wavfile.read(f"{wet}/{l['id']}.wav")[1].astype(np.float64); x = x / rms(x.mean(1)) * G["M" if role(l) == "M" else "F"] * 10 ** (l.get("db", 0) / 20); a = int(l["start"] * SR) - 700; n = min(len(x), N - a); vo[a:a + n] += x[:n]

@@ -566,7 +566,7 @@ def encode(out, wav, dst):
 
 
 def events():
-    """画面で起きた出来事を時刻つきで書き出す（score.py が効果音に使う）。文字・板・寸法線は実際の描画命令から、線と粒は形の計算から拾う"""
+    """画面で起きた出来事を時刻つきで書き出す（sfx_add.py が効果音に使う）。文字・板・寸法線は実際の描画命令から、線と粒は形の計算から拾う"""
     init(); g, out, seen, now, cnt = globals(), [], set(), [0.0], {}; keep = {k: g[k] for k in ("text", "rect", "line", "shade", "bracket", "caption", "plates", "dim")}
     pan = lambda x: round(float(np.clip((x - W / 2) / (W / 2), -1, 1)), 2)
 

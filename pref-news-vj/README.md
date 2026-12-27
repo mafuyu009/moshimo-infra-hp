@@ -14,8 +14,10 @@
 | `looks.py` | 写真と粒子の描画。3つの見た目の切り替え |
 | `ship.py` | 体育館の簡略モデル |
 | `film.py` / `engine.c` | カメラ、画面の文字、書き出し（CPUだけで動く） |
-| `score.py` | BGMと効果音。計算で合成し、サンプル素材は使っていない |
-| `events_kagawa.json` | 画面の出来事と時刻の表。`film.py events` が書き出し、`score.py` が音にする |
+| `score.py` | BGMと、効果音の土台。計算で合成し、サンプル素材は使っていない |
+| `sfx_add.py` | 土台に重ねる効果音（文字入力・粒子化・データ化） |
+| `synth.py` | 上の2つが共有する時刻表と音の部品 |
+| `events_kagawa.json` | 画面の出来事と時刻の表。`film.py events` が書き出し、`sfx_add.py` が音にする |
 | `voice.py` | 1人の録音から二役の声を作り、BGM・効果音に重ねる |
 | `SOURCES.md` | 事実と出典の対応表、絵の正確さ |
 
@@ -25,7 +27,8 @@
 pip install numpy scipy pillow pyworld   # ffmpeg と gcc も必要
 gcc -O3 -march=native -ffast-math -shared -fPIC engine.c -o engine.so -lm
 python3 film.py events events_kagawa.json           # 文字・線・粒の動きを時刻つきの表にする（約10秒）
-python3 score.py out                                # out/bgm.wav, out/sfx.wav（別々の音。Ableton にそのまま並べられる）
+python3 score.py out                                # out/bgm.wav, out/sfx_base.wav（土台）
+python3 sfx_add.py out                              # out/sfx_text.wav, sfx_grains.wav, sfx_data.wav（追加の層）
 python3 voice.py split take.wav dry                 # 1本の録音を20行に切り分ける
 python3 voice.py cast dry wet                       # 二役の声にする
 python3 voice.py check wet && python3 voice.py mix wet out   # 長さを確かめて重ねる → out/mix.wav, out/mix_novoice.wav
@@ -77,31 +80,29 @@ python3 fetch_photo.py sat TCI.tif                             # Sentinel-2（AW
 
 ## 効果音のつけ方
 
-**音域は中音から低音。** 200〜900Hzを中心に、高い電子音や細かい打鍵音は使わない。数を絞り、重さと間で聞かせる。低い音にはスマホで痩せないよう250〜900Hzの胴鳴りを足す。音程は小節の低音に合わせる。
+**土台（`score.py`）は v2 の音で確定。変えない。** 足したい音は `sfx_add.py` に書き、別の層として重ねる。
 
-粒と図面の音は、手で時刻を打たず、画面から拾った表（`events_kagawa.json`）に従って鳴る。**テロップ、カメラ、粒の設定を直したら、`film.py events` → `score.py` の順にやり直す。** 別の県でも同じ手順で音がつく。
+- 追加の層は中音が中心（およそ180〜1200Hz）。2kHzより上は足さない。高い所は土台がすでに持っていて、足すと耳に立つ。低い所も土台の重さを濁さないように空ける。
+- 粒と図面と文字の音は、手で時刻を打たず、画面から拾った表（`events_kagawa.json`）に従って鳴る。**テロップ、カメラ、粒の設定を直したら、`film.py events` → `sfx_add.py` の順にやり直す。** 別の県でも同じ手順で音がつく。
+- 粒: 1/60秒ごとの速さ・浮いた高さ・着地の量・画面の左右を、砂と小石の音の量・高さ・丸い打音・左右に写す（`swarm`）。
+- 文字: 日本語は深い打鍵音（毎秒16打まで）、英数字は丸い音が音階の上を跳ぶ。
+- 争点の場面は、左右に同じ波形を置く。
+- 音量は `dialogue_kagawa.json` の `mix`。`sfx` は土台、`add` は層ごとの倍率。変えたら `python3 voice.py mix - out` だけでやり直せる（声なしの版）。
 
-- 粒: 1/60秒ごとの速さ・浮いた高さ・着地の量・画面の左右を、砂利と砂の音の量・高さ・低い打音・左右に写す（`swarm`）。
-- 図面: 英数字の解読（低い脈）、日本語の字送り（毎秒14回までの低い刻みにまとめる）、白い板、数え上げ、寸法線、線の集合、船の描き上がり、支えの組み上がり、鋼棒の光、点線、走査の輪。
-- 写真の切り替え、年表の判、争点の左右の灯りなど、演出として決めた音は `score.py` の後半に直接書いてある。争点の左右は同じ音・同じ大きさにする。
-- `score.py out --stems` で、効果音を「粒」「図面・文字」「その他」の3本にも分けて書き出す。
-- 効果音が鳴る瞬間だけBGMを最大5dB引かせる（`mix.yield`）。Ableton 用の素材には、この処理は入っていない。
-- 争点の場面は、左右に同じ波形を置く。直前の余韻も短くして、左右の音量を揃えてある。
-- 効果音の音量は `dialogue_kagawa.json` の `mix.sfx`（倍率）。声なしの版だけ作るなら `python3 voice.py mix - out`。
-
-### 前の版
+### これまでの版
 
 | 版 | 内容 | 聞く | 元のコード |
 |---|---|---|---|
-| v2 | 効果音を増やす前 | `versions/v2_bgm_sfx.m4a`、`versions/v2_sfx.m4a`（効果音のみ） | コミット `7e2e8a3` |
-| v3 | 粒と図面の音を追加。1〜5kHzの細かい音が中心 | `versions/v3_bgm_sfx.m4a`、`versions/v3_sfx.m4a` | コミット `99fdc6d` |
-| v4 | 中音〜低音で組み直し（いまの `score.py`） | — | — |
+| v2 | 土台。粒・文字・図面の音を増やす前 | `versions/v2_bgm_sfx.m4a`、`versions/v2_sfx.m4a`（効果音のみ） | コミット `7e2e8a3` |
+| v3 | 1〜5kHzの細かい音を追加（高音が立ちすぎた） | `versions/v3_bgm_sfx.m4a`、`versions/v3_sfx.m4a` | コミット `99fdc6d` |
+| v4 | 全体を中音〜低音で組み直し | `versions/v4_bgm_sfx.m4a` | コミット `2feb705` |
+| v5 | v2の土台はそのまま、中音の層を重ねた（いまのコード） | — | — |
 
-BGMはどの版も同じ。戻すときは `git show 99fdc6d:pref-news-vj/score.py > score.py` のように取り出し、`voice.py` と `dialogue_kagawa.json` も同じコミットに合わせる。
+BGMはどの版も同じ。土台で v2 と違うのは、台詞の前後の合図音の時刻だけ（いまの字幕に合わせて動く）。
 
 ## 曲を差し替えるとき
 
-場面の切り替わりは拍で決めている（128BPM・24小節）。同じ長さの曲なら、WAVを `out/bgm.wav` に置いて `voice.py mix` からやり直せば合う（体感は半分の64BPM）。
+場面の切り替わりは拍で決めている（128BPM・24小節）。同じ長さの曲なら、WAV（48kHz・ステレオ）を `out/bgm.wav` に置いて `voice.py mix` からやり直せば合う（体感は半分の64BPM）。
 テンポを変えるときは `topic_kagawa.json` の `bpm` を直す。カメラも拍で動くので、絵はそのまま追従する。
 
 ## 別の県・別の話題にするとき
