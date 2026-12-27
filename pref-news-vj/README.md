@@ -10,6 +10,8 @@
 | `RECORDING.md` | 録音用の台本と録り方 |
 | `fetch_map.py` | 公開データから、指定範囲の建物・道路・水面・標高を取る（約30秒） |
 | `build_city.py` | 取った地図を、描画用の線と面にまとめる |
+| `fetch_photo.py` | 衛星写真と年代別の空中写真を取り、線画と同じ座標に敷き直す |
+| `looks.py` | 写真と粒子の描画。3つの見た目の切り替え |
 | `ship.py` | 体育館の簡略モデル |
 | `film.py` / `engine.c` | カメラ、画面の文字、書き出し（CPUだけで動く） |
 | `score.py` | BGMと効果音。計算で合成し、サンプル素材は使っていない |
@@ -39,6 +41,26 @@ python3 build_city.py
 
 遠景の山に使う `geo/takamatsu_wide.npz` は、`fetch_map.terrain((134.005,34.305,134.135,34.405), 13)` の結果。
 
+## 3つの見た目の使い分け
+
+| 見た目 | 役割 | 使う場面 |
+|---|---|---|
+| 線画 | 事実と図解 | 概要、かたち、争点、工法、鑑定 |
+| 粒子 | 変化と問い | 冒頭の変わり目、解体開始の一撃、締め |
+| 実写の空中写真 | 現実の証拠。一瞬だけ（1枚 0.2〜0.5秒） | 冒頭の降下、名前の前の年代比べ、裁判所への移動 |
+
+- 冒頭は「写真 → 写真の色を持った粒 → 線」とつなぐ。時刻と順番は `topic_*.json` の `look`（拍）で決まり、絵と音の両方が同じ表を読む。
+- 年代比べの写真は、画面の明るさを揃えてちらつきを防ぐ（`gain` で調整）。
+
+```sh
+python3 fetch_photo.py years                                   # 中心が写っている年代を調べる
+python3 fetch_photo.py gsi nendophoto2021 photo_now 2021年度    # 街全体
+python3 fetch_photo.py gsi ort_old10 photo_60s 1961-69年 center # 建物のまわりだけ
+python3 fetch_photo.py sat TCI.tif                             # Sentinel-2（AWS の sentinel-cogs から TCI.tif を取っておく）
+```
+
+別の県では、`fetch_photo.py` の中心座標と、衛星写真の範囲（いまは 53SMU の式）を直す。
+
 ## 曲を差し替えるとき
 
 場面の切り替わりは拍で決めている（128BPM・24小節）。同じ長さの曲なら、WAVを `out/bgm.wav` に置いて `voice.py mix` からやり直せば合う（体感は半分の64BPM）。
@@ -56,6 +78,7 @@ python3 build_city.py
 - 地図: Overture Maps 2026-12-16.0（OpenStreetMap ほか, ODbL）。`geo/takamatsu_city.npz` はその加工データで、同じく ODbL。
   投稿には「© OpenStreetMap contributors, Overture Maps Foundation」の表記を残す。
 - 標高: AWS Terrain Tiles（Mapzen）
+- 写真: 国土地理院の空中写真、Copernicus Sentinel-2。書き方は `SOURCES.md`
 
 ## 声
 

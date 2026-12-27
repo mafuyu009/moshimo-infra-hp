@@ -3,3 +3,4 @@ __pycache__/
 out/
 geo/takamatsu.json
 geo/takamatsu_dem.npz
+cache/

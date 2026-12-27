@@ -11,6 +11,7 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import gaussian_filter, zoom
+import looks as lk
 import ship as sp
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,9 +44,10 @@ h01 = lambda n, s=0: np.random.default_rng([7, s]).random(n).astype(F)
 
 # ---------------------------------------------------------------- カット: (開始拍, 終了拍, 始点, 終点)  点=(方位, 仰角, 距離, x, y, z, 画面の中心y, 焦点)
 CUTS = [
-    (0, 4, (203, 27, 700, 0, 0, 0, 1230, 1500), (206, 20, 400, 0, 0, 6, 1230, 1500)),
+    (0, 4, (196, 84, 9800, 0, 0, 0, 1230, 1500), (206, 20, 400, 0, 0, 6, 1230, 1500)),
     (4, 8, (206.4, 19.7, 385, 0, 0, 6, 1230, 1500), (212, 15, 215, 0, 0, 8, 1230, 1500)),
-    (8, 16, (226, 8, 150, 0, 0, 9, 1180, 1500), (240, 11, 138, 0, 0, 9, 1180, 1500)),
+    (8, 10, (-90, 88, 700, 0, 0, 0, 1180, 1560), (-90, 88, 620, 0, 0, 0, 1180, 1900)),
+    (10, 16, (226, 8, 150, 0, 0, 9, 1180, 1500), (240, 11, 138, 0, 0, 9, 1180, 1500)),
     (16, 20, (-90, 1.5, 620, 0, 0, 10, 1210, 6900), (-90, 1.5, 600, 0, 0, 10, 1210, 6900)),
     (20, 24, (-62, 3.5, 330, 21, 0, 9, 1200, 5600), (-58, 3.5, 320, 21, 0, 9, 1200, 5600)),
     (24, 28, (-90, 88.5, 640, 0, 0, 0, 1210, 6500), (-86, 80, 620, 0, 0, 0, 1210, 6500)),
@@ -68,7 +70,7 @@ def cam(t):
     c = cut_at(t); u = min(1, max(0, (t / BEAT - c[0]) / (c[1] - c[0]))); m = SWEEP.get(c[0])
     if m == 3: u = u * u * u * (u * (6 * u - 15) + 10)
     elif m == 2: u = u ** 2.2
-    elif c[0] == 0: u = 1 - (1 - u) ** 1.8
+    elif c[0] == 0: u = 1 - (1 - u) ** 2.1
     a, b = c[2], c[3]
     az, el, di, x, y, z, cy, foc = (p + (q - p) * u if i != 2 else p * (q / p) ** u for i, (p, q) in enumerate(zip(a, b)))
     az, el = math.radians(az), math.radians(el)
@@ -120,6 +122,7 @@ def init():
         q = G["tr"][o:o + k]; o += k; s = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]
         paths.append((base, s[-1])); acc.append(s + base); p.append(q); base += s[-1] + 1.0
     G["ps"], G["pp"] = np.concatenate(acc), np.concatenate(p)
+    G["ph"] = D["look"]["photos"]; lk.init(G, sp, G["ph"][0]["steps"][0]["src"])
     r = np.random.default_rng(9); a, le, s0, v = [], [], [], []
     for b0, ln in paths:
         m = max(1, int(ln / 26)); a.append(np.full(m, b0)); le.append(np.full(m, ln)); s0.append(r.random(m) * ln); v.append(r.choice([-1, 1], m) * r.uniform(8, 15, m))
@@ -131,6 +134,24 @@ HITS = [(c[0] * BEAT, 1.0) for c in CUTS] + [(b * BEAT, .55) for b in range(0, 9
 
 def scene(t):
     return next(k for k in ORDER if SC[k][0] <= t < SC[k][1] + (1 if k == ORDER[-1] else 0))
+
+
+def shot(t):
+    """いま写真を見せているか → (写真, 濃さ)"""
+    for p in D["look"]["photos"]:
+        a = t / BEAT - p["beat"]
+        if 0 <= a < p["len"] + p["fade"]: return dict([q for q in p["steps"] if a >= q["at"] - .01][-1], cut=p["beat"]), 1 - float(ss(a, p["len"], p["len"] + max(p["fade"], .001)))
+    return None, 0.0
+
+
+def photo(img, c, p, al):
+    """街と体育館の形に写真を貼る。壁は面の向きで暗くする"""
+    zb, sh = np.full((H, W), 1e9, F), np.ones((H, W, 3), F)
+    for T, n in ((G["T"], G["Tn"]), (G["ship"].tri, None)):
+        if n is None: n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); n = n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-9)
+        q = view(T.reshape(-1, 3), c).reshape(-1, 3, 3); ok = (q[..., 2] > 2).all(1); s = .42 + .72 * np.abs(n[ok] @ np.array([.30, .52, .80], F)) ** 1.0
+        v = ca(scr(q[ok], c).reshape(-1, 9)); L.raster(len(v), fp(v), fp(ca(np.repeat(s[:, None], 3, 1))), W, H, fp(sh), fp(zb))
+    img += (lk.drape(p["src"], zb, sh, c, W, H, p.get("gain", 1.0)) - img) * al
 
 
 def city(img, zb, t, c, gain, solid=True):
@@ -192,7 +213,7 @@ def grid(img, zb, c, plane, g):
 T_DEMO = SC["log"][0] + 12 * BEAT
 
 
-def the_ship(img, zb, t, c, nm):
+def the_ship(img, zb, t, c, nm, lg=1.0):
     s = G["ship"]; cu = cut_at(t); u = t - cu[0] * BEAT
     solid = nm != "method"
     q = view(s.tri.reshape(-1, 3), c).reshape(-1, 3, 3); n = np.cross(s.tri[:, 1] - s.tri[:, 0], s.tri[:, 2] - s.tri[:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
@@ -226,7 +247,7 @@ def the_ship(img, zb, t, c, nm):
         idx = np.arange(m.sum()); b[m] = s.bri[m] * (idx % 2 == 0) * bl * (mid[m, 2] < on * 14) * .95; C[m] = ICE
     if cu[0] and nm != "id":
         b *= (h01(len(b), 3) < .35 + u / .22)
-    draw_lines(img, zb, s.seg, C * np.minimum(b, 1.15)[:, None], w, c, xr, eps=.22, rel=.0008)
+    draw_lines(img, zb, s.seg, C * (np.minimum(b, 1.15) * lg)[:, None], w, c, xr, eps=.22, rel=.0008)
     if nm == "log":                                                      # 客席 = 内装だけが先に外される
         a = t - T_DEMO; pre = float(ss(a, -2.6 * BEAT, -.2)); go = np.clip(a - s.sh * .55, 0, 4)
         if pre > 0 and a < 3.2:
@@ -249,7 +270,11 @@ def render3d(t):
         grid(img, zb, c, "xy" if cut_at(t)[0] == 24 else "xz", 1.0)
     else:
         if nm == "court": g *= 1 - .25 * float(ss(t - SC["court"][0], .6, 1.6))
-        city(img, zb, t, c, g); ground(img, zb, t, c, g)
+        kd, a, lc, ls = lk.state(D["look"]["grains"], BEAT, t); p, al = shot(t); lc *= 1 - al; ls *= 1 - al
+        if al < 1: city(img, zb, t, c, g * lc); ground(img, zb, t, c, g * lc); the_ship(img, zb, t, c, nm, ls)
+        if al > 0: photo(img, c, p, al)
+        if kd: lk.grains(kd, a, img, zb if al < 1 else np.full((H, W), 1e9, F), c, proj, lambda p0, p1, col, r, im, z: L.grains(len(p0), fp(ca(p0)), fp(ca(p1)), fp(ca(col)), fp(ca(r)), up(np.zeros(len(p0), np.uint8)), W, H, fp(im), fp(z), ctypes.c_float(1.6)), W, H)
+        return img, c, nm
     the_ship(img, zb, t, c, nm)
     return img, c, nm
 
@@ -267,7 +292,7 @@ def post(img, t, i):
     img = img * 1.22 + np.stack([zoom(bl[..., q], 4, order=1) for q in range(3)], -1)
     # カットの瞬間だけ、走査線のずれと色ずれ
     u = t - cut_at(t)[0] * BEAT; r = np.random.default_rng([3, i])
-    k = max(0.0, 1 - u / .20) if t > .2 else 0.0
+    k = max(0.0, 1 - u / (.07 if shot(t)[1] > .5 else .20)) if t > .2 else 0.0
     dx = 1 + int(round(k * 9)); out = img.copy(); out[:, dx:, 0] = img[:, :-dx, 0]; out[:, :-dx, 2] = img[:, dx:, 2]
     if k > 0:
         for _ in range(int(4 + 16 * k)):
@@ -365,13 +390,13 @@ def bracket(img, x0, y0, x1, y1, col, al, n=26, w=3):
 # ---------------------------------------------------------------- 画面
 def hud(img, t, i, c, nm):
     X0, X1 = 60, 1020; b = t / BEAT; u0 = 9 if t < 1 else 9
-    shade(img, -200, 380, .50, 200); shade(img, 1600, 2200, .38, 150)
+    ph = shot(t)[1]; shade(img, -200, 380 + 160 * ph, .50 + .12 * ph, 200); shade(img, 1600, 2200, .38, 150)
     P = D["pref"]
     text(img, f"PREF.{P['code']}", X0, 262, 26, "m", GREY); text(img, P["en"], X0 - 3, 326, 70, "s", (.80, .90, 1.0))
     text(img, P["city"] + " / JP", X0, 368, 26, "m", GREY)
     # 右上の日付: 場面が扱っている時点を指す
     day, du = D["as_of"], 9.0
-    if nm == "id": day, du = "1964-08-10", t - SC["id"][0]
+    if nm == "id": u0 = t - SC["id"][0] - 2 * BEAT; day, du = ("1964-08-10", u0) if u0 >= 0 else (D["as_of"], 9)
     if nm == "log":
         e = [q for q in D["log"] if (t - SC["log"][0]) / BEAT >= q["beat"] - .01][-1]; day, du = e["clock"], t - SC["log"][0] - e["beat"] * BEAT
     if nm in ("form", "split", "court") and t - SC[nm][0] < .4: du = t - SC[nm][0]
@@ -394,7 +419,7 @@ def hud(img, t, i, c, nm):
             line(img, (X0 - 22, y), (X0 - 6, y), 2, GREY, .8); text(img, f"{int(top * q / 4)}" if q else "0 GL", X0, y + 8, 22, "m", GREY, .85)
         y = yp; line(img, (X0 - 26, y), (X0 + 62, y), 3, ORG); text(img, f"ALT {c['alt']:06.1f} M", X0, y - 12, 26, "s", ORG)
     # 左下: 進行表
-    if nm not in ("last", "log", "court") and not (nm == "form" and t - SC["form"][0] > .45):
+    if ph < .3 and nm not in ("last", "log", "court") and not (nm == "form" and t - SC["form"][0] > .45):
         y = 1540; text(img, "BRIEFING", X0, y - 6, 24, "m", GREY); line(img, (X0, y + 8), (X0 + 420, y + 8), 1.4, GREY, .6)
         for q, (key, ja) in enumerate(D["agenda"]):
             cx, cy = X0 + (q % 2) * 226, y + 46 + (q // 2) * 40; now = key == nm; done = ORDER.index(key) < ORDER.index(nm)
@@ -442,11 +467,12 @@ def overlay(img, t, i, c, nm):
         if a > 4 * BEAT: plates(img, h["c"], 60, 954, 72, a - 4 * BEAT)
         x0, y0, x1, y1 = ship_box(c); e = eo((a % BAR) / .35); g = 60 * (1 - e) if t > .3 else 0
         bracket(img, x0 - g, y0 - g, x1 + g, y1 + g, ORG, 1.0); text(img, "SUBJECT", x1 + 12, y0 + 18, 24, "s", ORG)
-    if nm == "id":
+    if nm == "id": a -= 2 * BEAT
+    if nm == "id" and a > 0:
         d = D["id"]; shade(img, 560, 900, .42, 130)
-        text(img, d["tag"], 60, 612, 44, "j", (.80, .84, .88), u=a - .1, cps=30); plates(img, [[d["name"], 1]], 60, 742, 112, a - .3)
+        text(img, d["tag"], 60, 612, 44, "j", (.80, .84, .88), u=a - .1, cps=30); plates(img, [[d["name"], 1]], 60, 742, 112, a - .1)
         for r, (k, v) in enumerate(d["rows"]):
-            y = 826 + r * 58; u = a - .8 - r * .18
+            y = 826 + r * 58; u = a - .38 - r * .11
             text(img, k, 62, y, 32, "j", ORG, u=u); text(img, v, 166, y, 40, "j", WHITE, u=u - .05, cps=40)
     if nm == "form":
         j = min(2, int(a / BAR + 1e-6)); u = a - j * BAR; d = D["form"][j]; e = lambda dl, n=.6: eo((u - dl) / n)
@@ -511,7 +537,14 @@ def overlay(img, t, i, c, nm):
         d = D["last"]; shade(img, 560, 800, .5, 130)
         plates(img, [[d["a"], 1]], 60, 690, 96, a - .1); text(img, d["q"], 64, 802, 60, "j", WHITE, u=a - 4 * BEAT, cps=26); u = a - 2 * BEAT
         shade(img, 1390, 2200, .62 * min(1, max(0, u) * 2), 130); text(img, f"SOURCE  AS OF {D['as_of']}", 60, 1398, 26, "s", ORG, u=u)
-        for r, tx in enumerate(d["src"]): text(img, tx, 60, 1442 + r * 43, 29, "j", (.80, .83, .87), u=u - .1 - r * .08, cps=80)
+        for r, tx in enumerate(d["src"]): text(img, tx, 60, 1440 + r * 39, 27, "j", (.80, .83, .87), u=u - .1 - r * .08, cps=80)
+    p, al = shot(t)
+    if p and al > .5:
+        if p.get("big"): shade(img, 660, 830, .42, 90)
+        y = 930 if nm == "hook" else 640; q = p["by"]; w = layout(p["tag"], "s", 27, 0)[1] + 30
+        rect(img, 60, y - 32, 60 + w, y + 12, (.95, .935, .90)); text(img, p["tag"], 75, y, 27, "s", (.03, .035, .05)); rect(img, 60 + w, y - 32, 60 + w + layout(q, "j", 27, 0)[1] + 32, y + 12, (.03, .035, .05), .82); text(img, q, 60 + w + 16, y, 27, "j", WHITE)
+        if p.get("big"): text(img, p["big"], 56, 812, 180, "s", WHITE, tr=-.05)
+        if nm == "id": x0, y0, x1, y1 = ship_box(c); bracket(img, x0 - 26, y0 - 26, x1 + 26, y1 + 26, ORG, 1.0, 34, 4)
     caption(img, t)
     if t > DUR - .35: img *= .15 + .85 * max(0, (DUR - t) / .35)
 

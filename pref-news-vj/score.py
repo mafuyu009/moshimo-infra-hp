@@ -167,16 +167,39 @@ def horn(t0, d, g, f=87.3):                                              # 遠�
     t = tt(d); y = flt(sum(np.sin(2 * np.pi * f * n * (1 - .03 * np.exp(-t / .12)) * t + n) / n ** 1.15 for n in range(1, 9)), 520) * swell(d, .30, .7); far.add(y, t0, g, -.35); far.add(y, t0 + .021, g, .35)
 def stamp(t0, g): subdrop(t0, g, 1.4, 95, 31); latch(t0, g * .7); x = tt(.5); fx.add(flt(nz(.5), 1300) * np.exp(-x / .06), t0, g * .5)
 
-CUT = [0, 8, 16, 20, 24, 28, 48, 60, 72, 84]
+def shutter(t0, d, g=.30):
+    """航空写真: 幕が落ち、フィルムが送られる"""
+    for dt, lo_, hi_, a in ((0, 700, 3200, 1), (.018, 1800, 6200, .6), (.085, 500, 2400, .75)): x = tt(.07); fx.add(flt(nz(.07), (lo_, hi_), "band") * np.exp(-x / .009), t0 + dt, g * a, .08)
+    x = tt(.16); fx.add(np.sin(2 * np.pi * (62 + 60 * np.exp(-x / .01)) * x) * np.exp(-x / .04), t0, g * .9)
+    for q in range(int(max(0, d - .14) / .021)): fx.add(flt(tick(2050 + 160 * (q % 3), .010), 4200), t0 + .13 + q * .021, g * .14, .3 - .02 * q)
+def dust(t0, d, n, g, env, lo_=1400, hi_=6800, wet=.45):
+    """粒の群れ: 短い粒音を密度の曲線どおりに撒く。env(0..1)=密度と大きさ"""
+    u = np.linspace(0, 1, 400); w = env(u); pick = np.interp(R.random(n), np.cumsum(w) / w.sum(), u)
+    for v in pick:
+        k = float(env(np.array([v]))[0]); q = R.uniform(.006, .022); t = tt(q); f = R.uniform(lo_, hi_); (far if R.random() < wet else fx).add((np.sin(2 * np.pi * f * t) * .6 + R.normal(0, 1, len(t)) * .7) * np.sin(np.pi * t / q) ** 2, t0 + v * d, g * R.uniform(.3, 1) * (.3 + .7 * k), R.uniform(-.95, .95))
+    t = tt(d); y = flt(nz(d), (lo_ * .8, hi_), "band") * env(t / d)
+    for c in (-1, 1): far.add(np.roll(y, 311 * c), t0, g * .28, c * .7)
+
+
+CUT = [0, 8, 10, 16, 20, 24, 28, 48, 60, 72, 84]
 for n, q in enumerate(CUT):
     t0 = at(0, q); tear(t0 - .03, .20, .10, n); subdrop(t0, .40 if q in (0, 28, 72, 84) else .26); types(t0 + .05, 8, .035)
-    if q: rush(t0 - .50, .85, .17)
+    if q and q != 10: rush(t0 - .50, .85, .17)
 for bar in range(BARS):
     if bar not in (10, 22, 23): sonar(at(bar), .055, 74 if bar % 2 == 0 else 69, .4 if bar % 2 else -.4)
+# 写真と粒（時刻は topic の look）
+for p in T["look"]["photos"]:
+    for n, q in enumerate(p["steps"]):
+        if n == 0 or p["beat"]: shutter(at(0, p["beat"] + q["at"]), (p["steps"][n + 1]["at"] if n + 1 < len(p["steps"]) else p["len"]) * BEAT - q["at"] * BEAT, .30 if n == 0 else .24)
+for e in T["look"]["grains"]:
+    t0 = at(0, e["beat"])
+    if e["kind"] == "form": dust(t0, 1.6, 620, .060, lambda u: np.sin(np.pi * np.clip(u, 0, 1) ** .7) ** 1.3); lock(t0 + 1.30, .07); latch(t0 + 1.30, .16)            # 舞い上がり、線に収まって留まる
+    if e["kind"] == "burst": dust(t0 + .02, 2.1, 760, .055, lambda u: np.exp(-3.2 * np.clip(u, 0, 1)) * np.minimum(1, u / .03), 900, 5200)
+    if e["kind"] == "drift": dust(t0, 3.6, 700, .034, lambda u: np.sin(np.pi * np.clip(u, 0, 1) ** .8) ** 1.1, 2200, 8200, .8)
 # 導入: 降りていくカメラ、標定、船の名前へ
 horn(.15, 3.0, .030); rush(.0, 3.6, .15, .45, 90, 1500); servo(.10, 1.6, 180, 92, .030, .3); latch(at(1), .24); lock(at(1) + .12); types(at(1) + .05, 7, .04)
 # 照合: 走査して描き上がる。広い体育館で球が弾む記憶
-a = at(SC["id"][0]); t = tt(1.6); fx.add(flt(nz(1.6), (500, 2600), "band") * np.sin(np.pi * t / 1.6) ** 1.5 * (.6 + .4 * np.sign(np.sin(2 * np.pi * 23 * t))), a, .055, -.2); servo(a, 1.5, 240, 520, .028, .2); latch(a + .3, .26)
+a = at(SC["id"][0], 2); t = tt(1.6); fx.add(flt(nz(1.6), (500, 2600), "band") * np.sin(np.pi * t / 1.6) ** 1.5 * (.6 + .4 * np.sign(np.sin(2 * np.pi * 23 * t))), a, .055, -.2); servo(a, 1.5, 240, 520, .028, .2); latch(a + .3, .26)
 for r in range(4): types(a + .8 + r * .18, 5, .045, .022)
 u, h = a + 1.9, .40
 while h > .07:
