@@ -163,9 +163,16 @@ def master(p, x, to=-14.0):
     wavfile.write(p, SR, (x * 32767).astype(np.int16)); i, k = lufs(p); print(os.path.basename(p), f"{i:.1f} LUFS  ピーク {k:.1f} dBFS"); return x
 
 
+def yield_to(bg, se, depth):
+    """効果音が鳴る瞬間だけ、BGMの80Hz〜1.2kHzを最大 depth dB 引かせる（低い音どうしが団子にならないように）"""
+    m = lambda x, tc: np.sqrt(sosfilt(butter(1, 1 / (2 * np.pi * tc) / (SR / 2), output="sos"), (np.stack([flt(x[:, c], (80, 1200), "band") for c in range(2)]) ** 2).mean(0)).clip(1e-12))
+    d = 20 * np.log10(m(se, .045) / m(bg, .40)); g = np.clip((d + 6) / 12, 0, 1) * depth; k = int(.030 * SR); g = np.concatenate([g[k // 2:], np.zeros(k // 2)])      # 少し先読みする
+    b = np.stack([flt(bg[:, c], (80, 1200), "band", 1) for c in range(2)], 1); return bg + b * (10 ** (-g / 20) - 1)[:, None]
+
+
 def mix(wet, out):
     G = J["mix"]; bg = wavfile.read(f"{out}/bgm.wav")[1].astype(np.float64); se = wavfile.read(f"{out}/sfx.wav")[1].astype(np.float64); N = len(bg)
-    bg *= G["bgm"] / np.sqrt((bg ** 2).mean()); se *= G["sfx"]; vo = np.zeros((N, 2)); on = np.zeros(N); fr = {}
+    bg *= G["bgm"] / np.sqrt((bg ** 2).mean()); se *= G["sfx"]; bg = yield_to(bg, se, G["yield"]); vo = np.zeros((N, 2)); on = np.zeros(N); fr = {}
     if wet == "-": return master(f"{out}/mix_novoice.wav", bg + se, -14.0) is not None
     for l in L:
         x = wavfile.read(f"{wet}/{l['id']}.wav")[1].astype(np.float64); x = x / rms(x.mean(1)) * G["M" if role(l) == "M" else "F"] * 10 ** (l.get("db", 0) / 20); a = int(l["start"] * SR) - 700; n = min(len(x), N - a); vo[a:a + n] += x[:n]
