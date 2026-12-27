@@ -22,6 +22,11 @@
   "F": {
    "hz": 218,
    "formant": 1.17,
+   "act": {
+    "voice": 16,
+    "hz": 235,
+    "credit": "VOICEVOX:九州そら"
+   },
    "mech": 0.25,
    "keep": 1.0
   }

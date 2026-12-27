@@ -2,8 +2,9 @@
 """1人分の録音から「男性の分析官」と「機械の女性」を作り、BGM・効果音に重ねる。台本と時刻は dialogue_kagawa.json。
 
   python3 voice.py guide DRY            仮の声を作る（手元で動く VOICEVOX エンジン。1人に両方の役を読ませる）
-  python3 voice.py split TAKE.wav DRY   18行を順に読んだ1本の録音を、間（0.9秒以上）で切り分ける
+  python3 voice.py split TAKE.wav DRY   20行を順に読んだ1本の録音を、間（0.9秒以上）で切り分ける
   python3 voice.py cast DRY WET [強さ]   1人分の声 → 二役。機械の強さ 0〜1（既定は台本の mech）
+  python3 voice.py act DRY WET [強さ]    システム役だけ、録音の演技を女性の合成音声に写す（revoice.py。VOICEVOX ENGINE を起動しておく）
   python3 voice.py fx VC WET [強さ]      voice-convert で変えた声に、質感だけを足す（高さと声質は触らない）
   python3 voice.py check WET            各行が枠に収まるか
   python3 voice.py mix WET OUT          OUT/bgm.wav と OUT/sfx.wav に重ねる → mix.wav, vo.wav, mix_novoice.wav と、字幕の波形用の vo_env.json
@@ -123,6 +124,18 @@ def _one(a, b, who, s, conv, w):
 def fx(vc, wet, s=None): cast(vc, wet, s, conv=False)
 
 
+def act(dry, wet, s=None):
+    """分析官は自分の声を加工。システムは、自分の演技（間・抑揚・強弱）を cast.F.act の声に写してから質感を足す"""
+    import librosa, revoice as r
+    os.makedirs(wet, exist_ok=True); s = CAST["F"]["mech"] if s is None else float(s); c = CAST["F"]["act"]
+    for l in L:
+        a, b, w = f"{dry}/{l['id']}.wav", f"{wet}/{l['id']}.wav", l["limit"] - l["start"]
+        if role(l) == "M": _one(a, b, "M", s, True, w); continue
+        x = load(a); n = body(x); k = max(.90, w / n) if n > w else 1.0; x = librosa.resample(x, orig_sr=SR, target_sr=r.SR)
+        if k < 1: x = librosa.effects.time_stretch(x, rate=1 / k); print(l["id"], f"{n:.2f}秒 → {n * k:.2f}秒に詰めた", flush=True)
+        ph, t = r.timing(x, l["read"]); save(b, machine(librosa.resample(r.render(x, ph, t, c["voice"], c["hz"]), orig_sr=r.SR, target_sr=SR), s, conv=False)); print(l["id"], "写した", l["say"], flush=True)
+
+
 def body(x):                                                              # 残響を除いた声の長さ
     e = np.sqrt(np.convolve((x ** 2).mean(1) if x.ndim > 1 else x ** 2, np.ones(480) / 480, "same")); return np.where(e > e.max() * .08)[0][-1] / SR
 
@@ -158,4 +171,4 @@ def mix(wet, out):
 
 
 if __name__ == "__main__":
-    c, a = sys.argv[1], sys.argv[2:]; sys.exit(0 if dict(guide=guide, split=split, cast=cast, fx=fx, check=check, mix=mix)[c](*a) in (None, True) else 1)
+    c, a = sys.argv[1], sys.argv[2:]; sys.exit(0 if dict(guide=guide, split=split, cast=cast, act=act, fx=fx, check=check, mix=mix)[c](*a) in (None, True) else 1)
