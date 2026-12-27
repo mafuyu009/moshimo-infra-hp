@@ -15,6 +15,7 @@
 | `ship.py` | 体育館の簡略モデル |
 | `film.py` / `engine.c` | カメラ、画面の文字、書き出し（CPUだけで動く） |
 | `score.py` | BGMと効果音。計算で合成し、サンプル素材は使っていない |
+| `events_kagawa.json` | 画面の出来事と時刻の表。`film.py events` が書き出し、`score.py` が音にする |
 | `voice.py` | 1人の録音から二役の声を作り、BGM・効果音に重ねる |
 | `SOURCES.md` | 事実と出典の対応表、絵の正確さ |
 
@@ -23,6 +24,7 @@
 ```sh
 pip install numpy scipy pillow pyworld   # ffmpeg と gcc も必要
 gcc -O3 -march=native -ffast-math -shared -fPIC engine.c -o engine.so -lm
+python3 film.py events events_kagawa.json           # 文字・線・粒の動きを時刻つきの表にする（約10秒）
 python3 score.py out                                # out/bgm.wav, out/sfx.wav（別々の音。Ableton にそのまま並べられる）
 python3 voice.py split take.wav dry                 # 1本の録音を20行に切り分ける
 python3 voice.py cast dry wet                       # 二役の声にする
@@ -72,6 +74,16 @@ python3 fetch_photo.py sat TCI.tif                             # Sentinel-2（AW
 ```
 
 別の県では、`fetch_photo.py` の中心座標と、衛星写真の範囲（いまは 53SMU の式）を直す。
+
+## 効果音のつけ方
+
+粒と図面の音は、手で時刻を打たず、画面から拾った表（`events_kagawa.json`）に従って鳴る。**テロップ、カメラ、粒の設定を直したら、`film.py events` → `score.py` の順にやり直す。** 別の県でも同じ手順で音がつく。
+
+- 粒: 1/60秒ごとの速さ・浮いた高さ・着地の量・画面の左右を、粒の音の数・高さ・金属音・左右に写す（`swarm`）。
+- 図面: 英数字の解読、日本語の1字送り、白い板、数え上げ、寸法線、線の集合、船の描き上がり、支えの組み上がり、鋼棒の光、点線、走査の輪。
+- 写真の切り替え、年表の判、争点の左右の灯りなど、演出として決めた音は `score.py` の後半に直接書いてある。争点の左右は同じ音・同じ大きさにする。
+- `score.py out --stems` で、効果音を「粒」「図面・文字」「その他」の3本にも分けて書き出す。
+- 効果音の音量は `dialogue_kagawa.json` の `mix.sfx`（倍率）。声なしの版だけ作るなら `python3 voice.py mix - out`。
 
 ## 曲を差し替えるとき
 

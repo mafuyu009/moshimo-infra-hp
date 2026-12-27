@@ -432,9 +432,9 @@ VO = json.load(open(os.path.join(HERE, "dialogue_kagawa.json"), encoding="utf-8"
 
 
 def caption(img, t):
-    """掛け合いの字幕: 話者の札、声の波形、台詞。長い台詞は句点で2行。冒頭と締めは大きな文字が台詞なので、札と波形だけ"""
+    """掛け合いの字幕: 話者の札、声の波形、台詞。長い台詞は句点で2行。冒頭と締めは大きな文字が台詞なので、札と波形だけ。cap は字幕を出す時刻の指定（場面の切り替わりをまたぐ行）"""
     for n, l in enumerate(VO["lines"]):
-        nx = VO["lines"][n + 1]["start"] if n + 1 < len(VO["lines"]) else DUR; a, z = l["start"] - .10, min(l["limit"] + .45, nx - .10)
+        nx = VO["lines"][n + 1]["start"] if n + 1 < len(VO["lines"]) else DUR; a, z = l.get("cap", l["start"] - .10), min(l["limit"] + .45, nx - .10)
         if not a <= t < z: continue
         who = l["id"][-1]; u = t - a; col = ORG if who == "M" else (.80, .83, .87); tag = VO["roles"][who]["tag"]; rows = [l["say"]]
         if layout(l["say"], "j", 46, 0)[1] > 790: q = l["say"].index("。") + 1; rows = [l["say"][:q], l["say"][q:]]
@@ -565,10 +565,71 @@ def encode(out, wav, dst):
     subprocess.run(cmd, check=True)
 
 
+def events():
+    """画面で起きた出来事を時刻つきで書き出す（score.py が効果音に使う）。文字・板・寸法線は実際の描画命令から、線と粒は形の計算から拾う"""
+    init(); g, out, seen, now, cnt = globals(), [], set(), [0.0], {}; keep = {k: g[k] for k in ("text", "rect", "line", "shade", "bracket", "caption", "plates", "dim")}
+    pan = lambda x: round(float(np.clip((x - W / 2) / (W / 2), -1, 1)), 2)
+
+    def put(k, t0, key, **v):
+        q = (k,) + (key if key[0] == "cut" else (round(t0, 2),) + key)
+        if q not in seen: seen.add(q); out.append(dict(k=k, t=round(t0, 3), **v))
+
+    def text_(img, txt, x, y, px, k="m", col=WHITE, al=1.0, tr=0.0, align="l", u=9.0, cps=60.0, seed=0):
+        w = layout(txt, k, px, tr)[1]; x0 = x - w if align == "r" else x - w / 2 if align == "c" else x
+        if 0 < u < 5 and al > .003 and now[0] - u > .02: put("type" if k == "j" else "decode", now[0] - u, (txt,), n=sum(ch not in " 　" for ch in txt), cps=cps, px=px, pan=pan(x0 + w / 2))
+        if px == 210 and cnt.get("v") != txt: cnt["v"] = txt; put("count", now[0], (txt,), v=float(txt), pan=pan(x + w / 2))      # 数え上がる数字: 表示が変わったコマごと
+        return w
+
+    def plates_(img, parts, x, y, px, u, cps=34.0):
+        for tx, inv in parts:
+            if inv and 0 < u < 5 and now[0] - u > .02: put("plate", now[0] - u, (tx,), px=px, pan=pan(x + 200))
+            u -= len(tx) / cps * .7
+        keep["plates"](img, parts, x, y, px, u + sum(len(q[0]) for q in parts) / cps * .7, cps)
+
+    def dim_(img, a, b, col=ORG, w=3.5, k=1.0, tick=20):
+        if 0 < k < .999: put("dim", now[0], ("cut", int(cut_at(now[0])[0]), w, round((a[0] + b[0] - W) / W)), pan=pan((a[0] + b[0]) / 2), len=round(float(np.hypot(*(b[:2] - a[:2])) / W), 2))
+
+    g.update(text=text_, plates=plates_, dim=dim_, rect=lambda *a, **k: None, line=lambda *a, **k: None, shade=lambda *a, **k: None, bracket=lambda *a, **k: None, caption=lambda *a, **k: None); z = np.zeros((4, 4, 3), F)
+    for i in range(NF): now[0] = i / FPS; nm = scene(now[0]); overlay(z, now[0], i, cam(now[0]), nm)
+    g.update(keep); s = G["ship"]; mid = s.seg.mean(1)
+    for q, *_ in CUTS:
+        if shot(q * BEAT + .01)[1] < .5 and scene(q * BEAT) != "form": out.append(dict(k="assemble", t=round(q * BEAT, 3), len=.28))        # カット直後、散らばった線が揃う
+    for t0, a in HITS:
+        if g_ring(t0): out.append(dict(k="ring", t=round(t0, 3), a=a))
+    # 船が長手方向に描き上がる: 線の本数の分布
+    h, _ = np.histogram(mid[~np.isin(s.kind, (sp.ROD, sp.SUPPORT, sp.FLOOR)), 0], np.linspace(-38, 38, 41)); out.append(dict(k="trace", t=round(SC["id"][0] + 2 * BEAT, 3), len=round(76 / 80 * 1.5, 3), d=[round(float(v), 3) for v in h / h.max()]))
+    # 支えが下から組み上がる
+    a = np.linspace(BAR, BAR * 1.9, 41); z0 = mid[s.kind == sp.SUPPORT, 2]; h = np.diff([(z0 < float(ss(v, BAR, BAR * 1.9)) * 14).sum() for v in a]); out.append(dict(k="rise", t=round(SC["method"][0] + BAR, 3), len=round(BAR * .9, 3), d=[round(float(v), 3) for v in h / max(1, h.max())]))
+    # 鋼棒を中央から両端へ流れる光
+    out += [dict(k="pulse", t=round(SC["method"][0] + m / 1.1, 3), len=round(36 / 15 / 1.1, 3)) for m in range(1, int(3 * BAR * 1.1) - 1)]
+    # 裁判所への点線
+    v = np.linspace(0, 1.75, 700); k = np.array([float(ss(q, .7, 1.75)) for q in v]); out += [dict(k="dash", t=round(SC["court"][0] + float(v[np.searchsorted(k, min(.999, (m + .5) / 15))]), 3), i=m) for m in range(15)]
+    # 粒: 速さ・浮き・着地の量・画面での広がりを 1/60 秒ごとに
+    r = np.random.default_rng(5); FR = 60
+    for e in D["look"]["grains"]:
+        t0 = e["beat"] * BEAT; n = int({"form": 1.9, "burst": 2.3}.get(e["kind"], DUR - t0) * FR); rec = dict(k="grains", kind=e["kind"], t=round(t0, 3), fps=FR)
+        for w in ("c", "s"):
+            N_ = len(lk.Q[w]["T"]); near = np.flatnonzero(lk.Q[w]["r"] < 420); sel = np.sort(r.choice(near, 2500, replace=False)); T_ = lk.Q[w]["T"][sel]; last = None; sp_, up_, ln, px, sd = [], [], [], [], []
+            for j in range(n + 1):
+                P, _, al = lk.place(e["kind"], w, j / FR, sel); d = np.linalg.norm(P - T_, axis=1)
+                if last is not None:
+                    c = cam(min(DUR - .01, t0 + j / FR)); q = proj(P, c); ok = (q[:, 2] > 5) & (q[:, 0] > 0) & (q[:, 0] < W); v = np.linalg.norm(P - last[0], axis=1) * FR
+                    sp_.append(float((v * al).mean())); up_.append(float(np.median(d))); ln.append(float(((last[1] > .6) & (d <= .6)).mean())); px.append(float((q[ok, 0].mean() - W / 2) / (W / 2)) if ok.any() else 0); sd.append(float(q[ok, 0].std() / (W / 2)) if ok.any() else 0)
+                last = (P, d)
+            rec[w] = {k: [round(float(x), 3) for x in v] for k, v in dict(speed=sp_, lift=up_, land=ln, pan=px, wide=sd).items()}
+        out.append(rec)
+    return sorted(out, key=lambda e: e["t"])
+
+
+def g_ring(t): return scene(min(t, DUR - .01)) != "form" and shot(t + .3)[1] < .5
+
+
 if __name__ == "__main__":
     from multiprocessing import Pool
     cmd, out = sys.argv[1], sys.argv[2]
-    if cmd == "still":
+    if cmd == "events":
+        ev = events(); json.dump(ev, open(out, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":")); from collections import Counter; print(Counter(e["k"] for e in ev), os.path.getsize(out), "bytes")
+    elif cmd == "still":
         t0 = time.time(); init(); t1 = time.time(); frame(int(round(float(sys.argv[3]) * FPS))).save(out); print(f"init {t1 - t0:.1f}s frame {time.time() - t1:.2f}s")
     elif cmd == "sheet":
         ts = [float(x) for x in sys.argv[3:]]; d = out + ".d"; os.makedirs(d, exist_ok=True)

@@ -7,6 +7,7 @@
   python3 voice.py act DRY WET [強さ]    システム役だけ、録音の演技を女性の合成音声に写す（revoice.py。VOICEVOX ENGINE を起動しておく）
   python3 voice.py fx VC WET [強さ]      voice-convert で変えた声に、質感だけを足す（高さと声質は触らない）
   python3 voice.py check WET            各行が枠に収まるか
+  python3 voice.py mix - OUT            声なしだけを作る（mix_novoice.wav）
   python3 voice.py mix WET OUT          OUT/bgm.wav と OUT/sfx.wav に重ねる → mix.wav, vo.wav, mix_novoice.wav と、字幕の波形用の vo_env.json
 声は1行1ファイル（01F.wav 02M.wav …）。前後の無音は自動で切る。
 """
@@ -151,18 +152,25 @@ def lufs(p):
     return float(re.findall(r"I:\s+(-?[\d.]+) LUFS", r)[-1]), float(re.findall(r"Peak:\s+(-?[\d.]+) dBFS", r)[-1])
 
 
+def limit(x, top=.80):
+    """歪ませずに山だけ下げる。4倍に細かくして、標本の間の山も見る"""
+    from scipy.ndimage import maximum_filter1d, minimum_filter1d
+    e = np.abs(resample_poly(x, 4, 1, axis=0)).max(1)[: len(x) * 4].reshape(-1, 4).max(1); g = np.minimum(1, top / maximum_filter1d(e + 1e-9, 241)); k = np.hanning(241); return x * np.convolve(minimum_filter1d(g, 121), k / k.sum(), "same")[:, None]
+
+
 def master(p, x, to=-14.0):
-    for _ in range(3): save(p, x); x = x * 10 ** ((to - lufs(p)[0]) / 20); m = np.abs(x) > .66; x = np.where(m, np.sign(x) * (.66 + .19 * np.tanh((np.abs(x) - .66) / .19)), x)
+    for _ in range(4): save(p, x); x = limit(x * 10 ** ((to - lufs(p)[0]) / 20))
     wavfile.write(p, SR, (x * 32767).astype(np.int16)); i, k = lufs(p); print(os.path.basename(p), f"{i:.1f} LUFS  ピーク {k:.1f} dBFS"); return x
 
 
 def mix(wet, out):
     G = J["mix"]; bg = wavfile.read(f"{out}/bgm.wav")[1].astype(np.float64); se = wavfile.read(f"{out}/sfx.wav")[1].astype(np.float64); N = len(bg)
-    bg *= G["bgm"] / np.sqrt((bg ** 2).mean()); se *= G["sfx"] / np.sqrt((se ** 2).mean()); vo = np.zeros((N, 2)); on = np.zeros(N); fr = {}
+    bg *= G["bgm"] / np.sqrt((bg ** 2).mean()); se *= G["sfx"]; vo = np.zeros((N, 2)); on = np.zeros(N); fr = {}
+    if wet == "-": return master(f"{out}/mix_novoice.wav", bg + se, -14.0) is not None
     for l in L:
         x = wavfile.read(f"{wet}/{l['id']}.wav")[1].astype(np.float64); x = x / rms(x.mean(1)) * G["M" if role(l) == "M" else "F"] * 10 ** (l.get("db", 0) / 20); a = int(l["start"] * SR) - 700; n = min(len(x), N - a); vo[a:a + n] += x[:n]
         z = a + int(body(x) * SR); on[a:z] = 1; h = SR // 30; fr[l["id"]] = [round(float(v), 3) for v in np.sqrt([np.mean(x[i:i + h] ** 2) for i in range(0, z - a, h)]) / G["M" if role(l) == "M" else "F"]]
-    k = int(.14 * SR); e = np.convolve((np.convolve(on, np.ones(int(.22 * SR)), "same") > 0).astype(float), np.hanning(k) / np.hanning(k).sum(), "same")[:, None]
+    k = int(.14 * SR); e = fftconvolve((fftconvolve(on, np.ones(int(.22 * SR)), "same") > .5).astype(float), np.hanning(k) / np.hanning(k).sum(), "same")[:, None]
     def under(x, lo, hi):                                                 # 声の間、低音は少し、声の帯域は深く下げる
         low = np.stack([flt(x[:, c], 220) for c in range(2)], 1); return low * 10 ** (-lo * e / 20) + (x - low) * 10 ** (-hi * e / 20)
     bed = under(bg, *G["duck_bgm"]) + under(se, *G["duck_sfx"]); y = master(f"{out}/mix.wav", bed + vo); master(f"{out}/mix_novoice.wav", bg + se, -15.0); save(f"{out}/vo.wav", vo); json.dump(fr, open(os.path.join(HERE, "vo_env.json"), "w"))
