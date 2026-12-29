@@ -18,6 +18,11 @@
       {"beat": 72, "len": 0.9, "fade": 0.5, "steps": [
         {"at": 0, "src": ["photo_sat", "photo_now", "photo_now_c"], "tag": "AERIAL PHOTO", "by": "2021年度  国土地理院", "gain": 0.75}]}
     ],
+    "metal": [
+      {"shot": "rise", "beat": 16, "len": 2.3, "fade": 0.7}, {"shot": "cols", "beat": 24, "len": 2.5, "fade": 0.8},
+      {"shot": "sweep", "beat": 31, "len": 2.5, "fade": 0.5}, {"shot": "tile", "beat": 37, "len": 3, "fade": 0},
+      {"shot": "duel", "beat": 48, "len": 5.6, "fade": 0.9}, {"shot": "slice", "beat": 60, "len": 3.8, "fade": 0.8},
+      {"shot": "city", "gain": 0.72, "beat": 75.6, "len": 3.6, "fade": 0.8}, {"shot": "last", "beat": 84, "len": 3.3, "fade": 0.7}],
     "grains": [{"kind": "form", "beat": 0.75}, {"kind": "burst", "beat": 40}, {"kind": "drift", "beat": 87.2}]
   },
   "hook": {"a": [["解体工事が始まって", 0]], "b": [["8か月。", 1]], "c": [["船は、", 0], ["まだそこにある。", 1]]},

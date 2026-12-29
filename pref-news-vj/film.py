@@ -144,6 +144,23 @@ def shot(t):
     return None, 0.0
 
 
+METAL = os.environ.get("FILM_METAL", os.path.join(HERE, "cache", "metal"))
+
+
+def steel(t):
+    """いま金属の絵（metal.py が描いたもの）を見せているか → (名前, 始まってからの秒, 濃さ)"""
+    for p in D["look"].get("metal", []):
+        a = t / BEAT - p["beat"]
+        if -1e-6 <= a < p["len"] + p["fade"]: return p["shot"], a * BEAT, 1 - float(ss(a, p["len"], p["len"] + max(p["fade"], .001)))
+    return None, 0.0, 0.0
+
+
+def plate(shot_, i):
+    """金属の絵を読む。post() が全体を明るくするので、明るい面が白く飛ばないよう先に肩を丸める（いちばん明るい色で決めて全色に同じ率をかけ、色味は変えない）"""
+    im = Image.open(f"{METAL}/{shot_}/{i:05d}.png").convert("RGB"); x = np.asarray(im if im.size == (W, H) else im.resize((W, H), Image.LANCZOS), F) / 255
+    g = next(p.get("gain", 1.0) for p in D["look"]["metal"] if p["shot"] == shot_); m = np.maximum(x.max(-1, keepdims=True), 1e-4); return x * (g * .62 * (1 - np.exp(-1.5 * m)) / .777 / m)
+
+
 def photo(img, c, p, al):
     """街と体育館の形に写真を貼る。壁は面の向きで暗くする"""
     zb, sh = np.full((H, W), 1e9, F), np.ones((H, W, 3), F)
@@ -265,6 +282,8 @@ def back():
 def render3d(t):
     init(); nm = scene(t); c = cam(t)
     img, zb = back().copy(), np.full((H, W), 1e9, F)
+    ms, _, ma = steel(t)
+    if ma >= 1 and not lk.state(D["look"]["grains"], BEAT, t)[0]: return plate(ms, int(round(t * FPS))), c, nm
     g = dict(hook=1.0, id=.52, form=0, log=.80, split=.34, method=.26, court=.95, last=1.0)[nm]
     if nm == "form":
         grid(img, zb, c, "xy" if cut_at(t)[0] == 24 else "xz", 1.0)
@@ -273,9 +292,11 @@ def render3d(t):
         kd, a, lc, ls = lk.state(D["look"]["grains"], BEAT, t); p, al = shot(t); lc *= 1 - al; ls *= 1 - al
         if al < 1: city(img, zb, t, c, g * lc); ground(img, zb, t, c, g * lc); the_ship(img, zb, t, c, nm, ls)
         if al > 0: photo(img, c, p, al)
+        if ma > 0: img += (plate(ms, int(round(t * FPS))) - img) * ma
         if kd: lk.grains(kd, a, img, zb if al < 1 else np.full((H, W), 1e9, F), c, proj, lambda p0, p1, col, r, im, z: L.grains(len(p0), fp(ca(p0)), fp(ca(p1)), fp(ca(col)), fp(ca(r)), up(np.zeros(len(p0), np.uint8)), W, H, fp(im), fp(z), ctypes.c_float(1.6)), W, H)
         return img, c, nm
     the_ship(img, zb, t, c, nm)
+    if ma > 0: img += (plate(ms, int(round(t * FPS))) - img) * ma
     return img, c, nm
 
 
@@ -291,7 +312,7 @@ def post(img, t, i):
     sm = img.reshape(H // 4, 4, W // 4, 4, 3).mean((1, 3)); bl = np.stack([gaussian_filter(sm[..., q], 2.6) * .30 + gaussian_filter(sm[..., q], 9) * .16 for q in range(3)], -1)
     img = img * 1.22 + np.stack([zoom(bl[..., q], 4, order=1) for q in range(3)], -1)
     # カットの瞬間だけ、走査線のずれと色ずれ
-    u = t - cut_at(t)[0] * BEAT; r = np.random.default_rng([3, i])
+    u = t - cut_at(t)[0] * BEAT; ms, mu, _ = steel(t); u = min(u, mu) if ms else u; r = np.random.default_rng([3, i])
     k = max(0.0, 1 - u / (.07 if shot(t)[1] > .5 else .20)) if t > .2 else 0.0
     dx = 1 + int(round(k * 9)); out = img.copy(); out[:, dx:, 0] = img[:, :-dx, 0]; out[:, :-dx, 2] = img[:, dx:, 2]
     if k > 0:
@@ -552,7 +573,7 @@ def overlay(img, t, i, c, nm):
         text(img, d["from"], pa[0] + 34, pa[1] + 40, 38, "j", WHITE, u=a - .5)
         if k > .98:
             u = a - 1.75; r = 16 + 40 * (1 - eo(u / .4)); bracket(img, pb[0] - r, pb[1] - r, pb[0] + r, pb[1] + r, ORG, 1, 12, 3); text(img, d["to"], pb[0] + 34, pb[1] + 12, 38, "j", WHITE, u=u)
-            m = q[len(q) // 2]; text(img, f"{math.hypot(*ct) / 1000:.2f} km", m[0] + 24, m[1], 30, "n", ORG, u=u - .1)
+            m = q[len(q) // 2]; rect(img, m[0] + 14, m[1] - 32, m[0] + 176, m[1] + 12, (.03, .035, .05), .72 * min(1, max(0, u) * 4)); text(img, f"{math.hypot(*ct) / 1000:.2f} km", m[0] + 24, m[1], 30, "n", ORG, u=u - .1)
         u = a - BAR
         text(img, d["k"], 62, 616, 46, "j", ORG, u=u, cps=34); text(img, d["date"], 56, 762, fit(d["date"], "n", 156, 900), "n", WHITE, u=u - .08, cps=26, seed=5); text(img, d["note"], 62, 834, 36, "k", (.80, .84, .88), u=u - BAR * .9)
     if nm == "last":
@@ -649,7 +670,9 @@ def g_ring(t): return scene(min(t, DUR - .01)) != "form" and shot(t + .3)[1] < .
 if __name__ == "__main__":
     from multiprocessing import Pool
     cmd, out = sys.argv[1], sys.argv[2]
-    if cmd == "events":
+    if cmd == "cams":                                                     # metal.py に渡すカメラ
+        json.dump([{k: (v.tolist() if hasattr(v, "tolist") else float(v)) for k, v in cam(i / FPS).items() if k in ("eye", "M", "cy", "foc", "dist")} for i in range(NF)], open(out, "w"))
+    elif cmd == "events":
         ev = events(); json.dump(ev, open(out, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":")); from collections import Counter; print(Counter(e["k"] for e in ev), os.path.getsize(out), "bytes")
     elif cmd == "still":
         t0 = time.time(); init(); t1 = time.time(); frame(int(round(float(sys.argv[3]) * FPS))).save(out); print(f"init {t1 - t0:.1f}s frame {time.time() - t1:.2f}s")
@@ -664,6 +687,7 @@ if __name__ == "__main__":
         fr = os.path.join(out, "frames"); os.makedirs(fr, exist_ok=True); t0 = time.time(); todo = range(NF)
         if "--scenes" in sys.argv:
             ks = sys.argv[sys.argv.index("--scenes") + 1].split(","); todo = [i for i in todo if scene(i / FPS) in ks]
+        if "--metal" in sys.argv: todo = [i for i in todo if steel(i / FPS)[0]]                # 金属の場面だけ描き直す（ほかのコマは frames/ に置いてあるものを使う）
         with Pool(jobs) as p:
             for q, _ in enumerate(p.imap_unordered(work, [(i, f"{fr}/{i:05d}.jpg") for i in todo], chunksize=4)):
                 if q % 150 == 149: print(f"{q + 1}/{len(todo)} {(time.time() - t0) / (q + 1):.2f}s/frame", flush=True)
