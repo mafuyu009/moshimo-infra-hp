@@ -6,6 +6,8 @@
   "agenda": [["id", "概要"], ["form", "かたち"], ["log", "経緯"], ["split", "争点"], ["method", "工法"], ["court", "鑑定"]],
   "obj": {"lat": 34.3452, "lon": 134.0638},
   "look": {
+    "theme": "chart",
+    "themed": {"photos": {"0": {"len": 0.62, "fade": 0.42, "wipe": true}}, "grains": {"0": {"beat": 1.35}}},
     "photos": [
       {"beat": 0, "len": 0.95, "fade": 1.1, "steps": [
         {"at": 0, "src": ["photo_sat", "photo_now", "photo_now_c"], "tag": "SATELLITE", "by": "2026.11.05  Sentinel-2"},
