@@ -151,10 +151,10 @@ def names(img, X, Y, z, c, cut, al):
 
 
 # ---------------------------------------------------------------- 金属と写真を、この世界の色へ
-def solid(c):
+def solid(c, city=True):
     """建物と体育館が写っている所 = 1。金属の暗い面から下の地図が透けないように"""
     W, H = f["W"], f["H"]; m, zb = np.zeros((H, W, 3), F), np.full((H, W), 1e9, F)
-    for tri in (f["G"]["T"], f["G"]["ship"].tri):
+    for tri in ((f["G"]["T"],) if city else ()) + (f["G"]["ship"].tri,):
         q = f["view"](tri.reshape(-1, 3), c).reshape(-1, 3, 3); p = f["ca"](f["scr"](q[(q[..., 2] > 2).all(1)], c).reshape(-1, 9)); f["L"].raster(len(p), f["fp"](p), f["fp"](np.ones((len(p), 3), F)), W, H, f["fp"](m), f["fp"](zb))
     return gaussian_filter(m[..., :1], (.6, .6, 0))
 
@@ -166,6 +166,7 @@ def metal(x, nm, shot, t=0.0, c=None):
     else: w = (ss(sat, .30, .62) * (x[..., 0] > x[..., 2]))[..., None]; ac = pal(nm, "accent") if pal(nm, "accent") is not None else C3(*f["ORG"]); out = out + (ac * np.minimum(lum * 1.5, .92)[..., None] - out) * w * (.9 if shot != "city" else .6)
     k = np.clip(lum * 4.5, 0, 1)[..., None]; H, W = lum.shape; y = np.linspace(0, 1, H, dtype=F)[:, None, None]; bg = pal(nm, "field") * (.35 + .75 * np.exp(-((y - .60) / .34) ** 2))
     if shot in ("city", "sweep", "tile", "last"): bg = ground(t, c, nm)[0]; k = np.clip((lum - .035) * 6, 0, 1)[..., None]; k = k if shot == "city" else np.maximum(k, solid(c)); out = out * (1.35 if shot == "city" else 1.12)      # 街が写る場面は、塗り地図の上に金属を立てる
+    else: m = solid(c, False); n = 1 - m; g = gaussian_filter(np.concatenate([out * n, lum[..., None] * n, n], -1), (5, 5, 0)); g = g[..., :4] / np.maximum(g[..., 4:], 1e-3); out = out * m + g[..., :3] * n; k = k * m + ss(g[..., 3:], .04, .62) * n      # 床の映り込みは、境目を切り抜かずに地の色へ溶かす
     if nm == "split": l, r, _ = split_on(f["now"][0]); s = (np.arange(W) < W / 2)[None, :, None]; bg = np.where(s, SIDE[0] * (.35 + .65 * l), SIDE[1] * (.35 + .65 * r)) * (.45 + .60 * np.exp(-((y - .60) / .34) ** 2))
     return (out + bg * (1 - k)).astype(F)
 
