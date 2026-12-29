@@ -227,7 +227,7 @@ def tabs(img, t, nm):
         x = x0 + q * (w + 4.8); now, done = k == nm, o.index(k) < o.index(nm); u = t - f["SC"][k][0]; rect(img, x, 236, x + w, 278, f["BOX"], .82)
         if done: rect(img, x, 236, x + w, 278, f["HEAD"], .26)
         if now: rect(img, x, 236, x + w * eo(u / .3), 278, f["ORG"])
-        text(img, ja, x + w / 2, 267, 27, "j" if now else "k", f["WHITE"] if now else f["PLATE"] if done else f["GREY"], align="c")
+        text(img, ja, x + w / 2, 267, 27, "j" if now else "k", (f["INK"] if sum(p * q for p, q in zip(f["ORG"], (.30, .59, .11))) > .6 else f["WHITE"]) if now else f["PLATE"] if done else f["GREY"], align="c")
     n = 24; s = (960 - (n - 1) * 4) / n; b = t / f["BAR"]
     for q in range(n):
         x = x0 + q * (s + 4); rect(img, x, 285, x + s, 291, f["PLATE"], .22)
