@@ -8,6 +8,7 @@ import numpy as np
 import bpy
 from mathutils import Matrix
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import relief as rl
 import ship as sp
 
 W, H, BEAT, FPS = 1080, 1920, .46875, 30
@@ -130,9 +131,9 @@ def seats(m):
     s = sp.Ship().seat; a = np.array([(x, y, z) for z in (-.05, .75) for x, y in ((-.36, -.2), (.36, -.2), (.36, .2), (-.36, .2))]); V = (s[:, None] + a).reshape(-1, 3); q = np.array([(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7)]); return obj("seat", V, (np.arange(len(s))[:, None, None] * 8 + q).reshape(-1, 4), m, smooth=False)
 
 
-def town(m, rmax=1500, top=1.0):
-    """実在の街の建物（Overture Maps）。頂点と、建物ごとの番号を返す"""
-    z = np.load(f"{HERE}/geo/takamatsu_city.npz"); T, b, cen = z["T"], z["Tb"], z["cen"]; ok = np.hypot(*T[:, 0, :2].T) < rmax; T, b = T[ok], b[ok]; V = T.reshape(-1, 3).astype(np.float32); o = obj("town", V[:3], [(0, 1, 2)], m, smooth=False)
+def town(m, rmax=1500):
+    """実在の街の建物（国土交通省 PLATEAU）。頂点と、建物ごとの番号を返す"""
+    z = {}; rl.load(z); T, b, cen = z["T"], z["Tb"], z["cen"]; ok = np.hypot(*T[:, 0, :2].T) < rmax; T, b = T[ok], b[ok]; V = T.reshape(-1, 3).astype(np.float32); o = obj("town", V[:3], [(0, 1, 2)], m, smooth=False)
     me = bpy.data.meshes.new("townm"); n = len(T); me.vertices.add(3 * n); me.vertices.foreach_set("co", V.ravel()); me.loops.add(3 * n); me.loops.foreach_set("vertex_index", np.arange(3 * n, dtype=np.int32)); me.polygons.add(n); me.polygons.foreach_set("loop_start", np.arange(0, 3 * n, 3, dtype=np.int32)); me.update(); me.materials.append(m); o.data = me
     return o, V, np.repeat(b, 3), cen, z
 
@@ -217,21 +218,11 @@ def duel(X, b):
         for o, e in zip(X[n], (200000, 260000, 230000)): o.data.energy = e * k
 
 
-def city_setup():
-    """平らな街から、体育館と裁判所を結ぶ道に沿って建物がせり上がる"""
-    m = mat("town", (.20, .205, .22), .30, .95, attr="front"); o, V, b, cen, z = town(m, 5200); o.data.attributes.new("front", "FLOAT", "POINT"); liquid(mat("liq", (.014, .015, .02), .20, 0.0), 9000).location.z = -.2; g = z["court"].astype(float); L = np.hypot(*g); e = g / L; s = cen[:, :2] @ e; off = np.hypot(cen[:, 0] * e[1] - cen[:, 1] * e[0], np.maximum(-s, 0) + np.maximum(s - L, 0))
-    light("bar", (-5200, 300, 4200), (-900, 0, 0), 2600, 5200, 9e7); light("rim", (-800, 4200, 1500), (-700, 0, 0), 4200, 300, 9e7); light("rim2", (-800, -4200, 1500), (-700, 0, 0), 4200, 300, 5e7); return dict(o=o, V=V, b=b, d=np.clip(s, 0, L) / L * 1.6 + off / 1150, h=cen[:, 2] if cen.shape[1] > 2 else None)
-
-
-def city(X, b):
-    a = b - .1 - X["d"]; k = np.clip(a / .9, 0, 1); g = (1 - (1 - k) ** 3) * (1 + 2.2 * np.sin(math.pi * k) * (1 - k) ** .5); P = X["V"].copy(); P[:, 2] *= (.02 + .98 * g[X["b"]]) * 1.25; me = X["o"].data; me.vertices.foreach_set("co", P.astype(np.float32).ravel()); me.attributes["front"].data.foreach_set("value", (1.9 * np.exp(-((a - .12) / .11) ** 2) * (a > 0))[X["b"]].astype(np.float32)); me.update()
-
-
 def last_setup():
     X = sweep_setup(); light("rim", (120, 140, 40), (0, 0, 10), 160, 8, 160000); return X
 
 
-SHOTS = {"rise": (16, 19, rise_setup, rise), "cols": (24, 27.4, cols_setup, cols), "sweep": (31, 34, sweep_setup, sweep), "tile": (37, 40, tile_setup, tile), "duel": (48, 54.5, duel_setup, duel), "slice": (60, 64.6, slice_setup, slice_), "city": (75.6, 80, city_setup, city), "last": (84, 88, last_setup, lambda X, b: sweep(X, b, -120, 150, 3.4))}
+SHOTS = {"rise": (16, 19, rise_setup, rise), "cols": (24, 27.4, cols_setup, cols), "sweep": (31, 34, sweep_setup, sweep), "tile": (37, 40, tile_setup, tile), "duel": (48, 54.5, duel_setup, duel), "slice": (60, 64.6, slice_setup, slice_), "last": (84, 88, last_setup, lambda X, b: sweep(X, b, -120, 150, 3.4))}
 
 
 def main():

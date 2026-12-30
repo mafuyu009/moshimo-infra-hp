@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import gaussian_filter, zoom
 import chart as ch
 import looks as lk
+import relief as rl
 import ship as sp
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -121,7 +122,7 @@ G = {}
 def init():
     if G: return
     z = np.load(os.path.join(HERE, "geo", "takamatsu_city.npz")); G.update({k: z[k] for k in z.files})
-    G["ship"] = sp.Ship()
+    rl.load(G); G["ship"] = sp.Ship()                                     # 建物は PLATEAU、山と等高線は国土地理院のデータに差し替える
     G["Em"] = G["E"].mean(1); G["Er"] = np.hypot(G["Em"][:, 0], G["Em"][:, 1]); G["Eh"] = h01(len(G["E"]), 1)
     n = np.cross(G["T"][:, 1] - G["T"][:, 0], G["T"][:, 2] - G["T"][:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
     G["Tn"] = n; G["near"] = int((np.hypot(*G["cen"][:, :2].T) < 300).sum())
@@ -181,31 +182,76 @@ def photo(img, c, p, al):
     im = lk.drape(p["src"], zb, sh, c, W, H, p.get("gain", 1.0)); img += ((ch.tint(im * 1.25) if TH else im) - img) * al
 
 
+def court_a(t):
+    """裁判所の場面で波が出てからなら、場面の頭からの秒"""
+    a = t - SC["court"][0]; return a if scene(t) == "court" and a > rl.T0 else None
+
+
+def hills(img, zb, c, g, col, hot=None):
+    """山: 黒い面に、標高から画素ごとに求めた等高線（10mごと。50mごとを明るく）"""
+    q = view(rl.R["hc"], c); m = (q[:, 2] > 30) & (np.abs(q[:, 0]) * c["foc"] < (W * .56 + 90) * np.maximum(q[:, 2], 1)) & (np.abs(q[:, 1] * c["foc"] / np.maximum(q[:, 2], 1) - (c["cy"] - H / 2)) < H * .56 + 90)
+    if not m.any(): return
+    v = ca(scr(view(rl.R["hill"][m].reshape(-1, 3), c), c).reshape(-1, 9)); L.raster(len(v), fp(v), fp(ca(np.tile(np.array([.017, .020, .026], F), (len(v), 1)))), W, H, fp(img), fp(zb)); k = np.flatnonzero(zb.ravel() < 1e8)
+    if not len(k): return
+    z = zb.ravel()[k]; P = c["eye"] + (((k % W + .5 - W / 2) / c["foc"])[:, None] * c["M"][0] + ((c["cy"] - k // W - .5) / c["foc"])[:, None] * c["M"][1] + c["M"][2]) * z[:, None]
+    h = rl.height(P[:, 0], P[:, 1], c["dist"] / c["foc"]).astype(F); a = np.full(W * H, np.nan, F); a[k] = h; gy, gx = np.gradient(a.reshape(H, W)); gr = np.nan_to_num(np.hypot(gx, gy).ravel()[k], nan=1e3) + 1e-4; ln = np.zeros(len(k), F)
+    for S, wd, al in ((10.0, .10, .42), (50.0, .55, 1.0)): n = np.round(h / S); ln = np.maximum(ln, np.clip(wd + 1 - np.abs(h - n * S) / gr, 0, 1) * al * ss(S / gr, 2.4, 6.0) * (n > 0))
+    b = g * np.exp(-np.maximum(z - c["dist"], 0) / (c["dist"] * 1.1 + 4000)) * ln; b = b if hot is None else b * (1 + hot(np.hypot(P[:, 0], P[:, 1]))); img.reshape(-1, 3)[k] += np.array(col, F) * b[:, None]
+
+
 def city(img, zb, t, c, gain, solid=True):
+    v = rl.seen(c, W, H); kt, ke = v[G["Tb"]], v[G["Eb"]]; T, E, Eb, w = G["T"][kt], G["E"][ke], G["Eb"][ke], court_a(t)
+    if w:                                                                 # 波が通った建物は跳ね上がり、元の高さに戻る
+        k = rl.crest(rl.since(rl.R["rc"], w, float(np.hypot(*G["court"])))); f = rl.leap(G["cen"][:, 2], k)
+        for P, z, i in ((T, rl.R["Tz"][kt], G["Tb"][kt]), (E, rl.R["Ez"][ke], Eb)): m = k[i] > .004; P[m, :, 2] = z[m] * f[i[m]][:, None] + rl.R["z0"][i[m]][:, None]
     # 面（ほぼ黒）で奥の線を隠す
     if solid:
-        T = G["T"]; q = view(T.reshape(-1, 3), c).reshape(-1, 3, 3)
+        q = view(T.reshape(-1, 3), c).reshape(-1, 3, 3)
         ok = (q[..., 2] > 2).all(1); ctr = T[:, 0]
-        n = G["Tn"][ok]; vd = c["eye"] - ctr[ok]
+        n = G["Tn"][kt][ok]; vd = c["eye"] - ctr[ok]
         lit = np.abs(n @ np.array([.30, .52, .80], F)) * np.exp(-np.linalg.norm(vd, axis=1) / (c["dist"] * 3 + 600))
         col = np.array([.020, .022, .027], F) + lit[:, None] * np.array([.030, .030, .032], F) * min(1, gain * 1.4)
-        if TH: col = ch.faces(n, G["cen"][G["Tb"]][ok], vd, c, scene(t), t)
+        if TH: col = ch.faces(n, G["cen"][G["Tb"][kt]][ok], vd, c, scene(t), t)
         p = ca(scr(q[ok], c).reshape(-1, 9)); L.raster(len(p), fp(p), fp(ca(col)), W, H, fp(img), fp(zb))
-    cu = cut_at(t); u = t - cu[0] * BEAT
-    app = np.ones(len(G["E"]), F) if cu[0] == 0 else (G["Eh"] < .25 + u / .28).astype(F)   # カット直後は線が散らばって揃う
-    dz = np.linalg.norm(G["Em"] - c["eye"], axis=1)
+    cu = cut_at(t); u = t - cu[0] * BEAT; er = G["Er"][ke]
+    app = np.ones(len(E), F) if cu[0] == 0 else (G["Eh"][ke] < .25 + u / .28).astype(F)   # カット直後は線が散らばって揃う
+    dz = np.linalg.norm(G["Em"][ke] - c["eye"], axis=1)
     fog = np.exp(-np.maximum(dz - c["dist"], 0) / (c["dist"] * 1.2 + 700))
-    px = np.linalg.norm(G["E"][:, 1] - G["E"][:, 0], axis=1) * c["foc"] / np.maximum(dz, 1)
-    b = np.array([.92, .66, .22], F)[G["Ek"]] * fog * np.clip(px / 6, .24, 1) * app * gain
+    px = np.linalg.norm(E[:, 1] - E[:, 0], axis=1) * c["foc"] / np.maximum(dz, 1)
+    b = np.array([.92, .66, .22], F)[G["Ek"][ke]] * fog * np.clip(px / 9, .08, 1) * app * gain
     col = (ch.pal(scene(t), "line") * ch.pal(scene(t), "edge") if TH else LINE) * b[:, None]
     # 走査の輪: 拍で体育館から広がり、通った線がオレンジに光る
     for t0, a in HITS:
         dt = t - t0
-        if 0 < dt < 2.2:
-            r = 40 + 620 * dt * (1 + .35 * (c["dist"] > 800) * 3); w = 14 + r * .05
-            k = np.exp(-np.maximum(r - G["Er"], 0) / (w * 2.2)) * (G["Er"] <= r) * math.exp(-dt / .8) * a * gain ** .5
+        if 0 < dt < 2.2 and scene(t) != "court":
+            r = 40 + 620 * dt * (1 + .35 * (c["dist"] > 800) * 3); w_ = 14 + r * .05
+            k = np.exp(-np.maximum(r - er, 0) / (w_ * 2.2)) * (er <= r) * math.exp(-dt / .8) * a * gain ** .5
             col = col + (np.array(ORG, F) * .95 - col) * (np.clip(k, 0, 1) * .85 * np.clip(px / 5, .2, 1))[:, None]
-    draw_lines(img, zb, G["E"], col, np.full(len(col), 1.15, F), c)
+    k = col.max(1) > .010; draw_lines(img, zb, E[k], col[k], np.full(int(k.sum()), 1.15, F), c); return T, G["Tn"][kt], G["Tb"][kt]
+
+
+def rasterid(p, i, w, h):
+    ib, z = np.full((h, w), -1, np.int32), np.full((h, w), 1e9, F); q = lambda a: a.ctypes.data_as(ctypes.POINTER(ctypes.c_int32)); L.rasterid(len(p), fp(p), q(i), w, h, q(ib), fp(z)); return ib, z
+
+
+def turn(img, zb, t, c, faces):
+    """裁判所の場面: 波が通った所から、街を金属の絵に替える。波の先頭は線の先と同じ速さで進む"""
+    w = court_a(t); Lc = float(np.hypot(*G["court"])); rf = rl.reach(w) * Lc; d = (np.arange(W, dtype=F) + .5 - W / 2)[None, :, None] / c["foc"] * c["M"][0] + (c["cy"] - np.arange(H, dtype=F) - .5)[:, None, None] / c["foc"] * c["M"][1] + c["M"][2]
+    z = np.minimum(zb, np.where(d[..., 2] < -1e-3, -c["eye"][2] / np.minimum(d[..., 2], -1e-3), 1e9)); X, Y = c["eye"][0] + d[..., 0] * z, c["eye"][1] + d[..., 1] * z; r = np.where(z < 6e4, np.hypot(X, Y), 1e6).astype(F); hill = (zb < 1e8) & (rl.height(X, Y, c["dist"] / c["foc"]) > rl.LOW + 4)
+    m = ss(rf - r, 0, 30 + .012 * rf) * ~hill; 
+    if "shd" not in rl.R: rl.shade_map(G, rasterid)
+    T, n, tb = faces; ib, zi = rasterid(ca(scr(view(T.reshape(-1, 3), c), c).reshape(-1, 9)), np.arange(len(T), dtype=np.int32), W, H); M = np.empty_like(img); y = np.clip((c["cy"] - np.arange(H)) / 900, 0, 1)[:, None, None]; M[:] = np.array([.010, .012, .017], F) * (1 - .6 * y); k = np.flatnonzero((ib.ravel() >= 0) & (zi.ravel() <= zb.ravel() + .5) & (m.ravel() > 0)); j = ib.ravel()[k]; P = np.stack([X.ravel()[k], Y.ravel()[k], c["eye"][2] + d[..., 2].ravel()[k] * z.ravel()[k]], 1).astype(F); V = d.reshape(-1, 3)[k]; V = V / np.linalg.norm(V, axis=1, keepdims=True); u = (w - 2.5) / 3.1; xb = 900 - 4600 * u
+    M.reshape(-1, 3)[k] = rl.steel(P, V, n[j], tb[j], P[:, 2] - rl.R["z0"][tb[j]], w, .42 * float(ss(u, 0, .1)) * np.exp(-((P[:, 0] - xb) / 150) ** 2)) * np.exp(-np.maximum(z.ravel()[k] - c["dist"], 0) / (c["dist"] * 1.6 + 700))[:, None]
+    q = rl.since(r, w, Lc); cr = rl.crest(q); M.reshape(-1, 3)[k] += np.array(ORG, F) * (cr.ravel()[k] * np.clip(P[:, 2] / 40, .12, 1) * .8)[:, None]; img += (M - img) * m[..., None]; k = rl.crest(q) * (r < 9000)
+    img += np.array(ORG, F) * (np.exp(-np.abs(rf - r) / (5 + .006 * rf)) * (r < 9000) * .75 + k * .045)[..., None]
+    hot = lambda x: 1.0 * ss(rf - x, 0, 60) + 1.6 * rl.crest(rl.since(x, w, Lc)); relief_lines(img, zb, c, 1.0, hot, rf); return hot
+
+
+def relief_lines(img, zb, c, g, hot=None, only=None):
+    """街の等高線（1mごと。5mごとを明るく）"""
+    S, l = rl.R["cs"], rl.R["cl"]; mid = S.mean(1); d = np.linalg.norm(mid - c["eye"], axis=1); r = np.hypot(mid[:, 0], mid[:, 1]); i5 = l % 5 == 0; b = g * np.exp(-np.maximum(d - c["dist"], 0) / (c["dist"] * 1.1 + 500)) * np.where(i5, .62, .34 * (1 - float(ss(c["dist"], 4200, 8000)))); col = np.tile(np.array([.74, .76, .74], F), (len(b), 1))
+    if hot is not None: h = hot(r); b = b * h * .8; col = col + (np.array([1.0, .62, .38], F) - col) * np.clip(h - 1, 0, 1)[:, None]
+    k = (b > .012) & (d < 9000); draw_lines(img, zb, S[k], col[k] * b[k][:, None].astype(F), np.where(i5[k], 1.5, 1.0).astype(F), c, eps=1.2, rel=.004)
 
 
 def flat(img, zb, S, color, g, w, c, L0=1.0):
@@ -220,7 +266,7 @@ def ground(img, zb, t, c, g):
     flat(img, zb, G["shore"], ICE, .95 * g, 1.8, c); flat(img, zb, G["coast"], ICE, .45 * g, 1.2, c, 6)
     flat(img, zb, G["minor"], (.60, .62, .66), .30 * g, 1.0, c); flat(img, zb, G["road"], (.66, .74, .84), .78 * g, 1.3, c)
     flat(img, zb, G["rail"], ORG, .60 * g, 1.6, c)
-    flat(img, zb, G["contour"], (.74, .76, .74), .70 * g, 1.0, c, 8)
+    relief_lines(img, zb, c, g)
     cars(img, zb, t, c, g)
 
 
@@ -311,13 +357,15 @@ def render3d(t):
     if ma >= 1 and not lk.state(D["look"]["grains"], BEAT, t)[0]: return plate(ms, int(round(t * FPS))), c, nm
     g = dict(hook=1.0, id=.52, form=0, log=.80, split=.34, method=.26, court=.95, last=1.0)[nm]
     if img is None: img, gx, gy, gz = ch.ground(t, c, nm); ch.hills(img, zb, c, nm); g = dict(hook=1.0, id=.75, log=.90, split=.55, method=.62, court=1.0, last=1.0)[nm]
+    if not TH and nm != "form" and shot(t)[1] < 1: hills(img, zb, c, (.42 if nm in ("split", "method") else .70) * g, (.74, .76, .74), None if not court_a(t) else lambda x: 1.2 * ss(rl.reach(court_a(t)) * float(np.hypot(*G["court"])) - x, 0, 200))
     if nm == "form":
         grid(img, zb, c, "xy" if cut_at(t)[0] == 24 else "xz", 1.0)
     else:
         if nm == "court": g *= 1 - .25 * float(ss(t - SC["court"][0], .6, 1.6))
         kd, a, lc, ls = lk.state(D["look"]["grains"], BEAT, t); p, al = shot(t); lc, ls = (lc, ls) if p and p.get("wipe") else (lc * (1 - al), ls * (1 - al))
         if al < 1:
-            city(img, zb, t, c, g * lc); ground(img, zb, t, c, g * lc)
+            fc = city(img, zb, t, c, g * lc); ground(img, zb, t, c, g * lc)
+            if court_a(t): turn(img, zb, t, c, fc)
             if TH: ch.names(img, gx, gy, gz, c, cut_at(t)[0], .85)
             the_ship(img, zb, t, c, nm, ls)
         if al > 0:
@@ -607,12 +655,13 @@ def overlay(img, t, i, c, nm):
             e = np.array([q[0] - 40, 1352]); line(img, q, q[:2] + (e - q[:2]) * eo(u / .3), 2.5, ICE); text(img, d["sup"], 900, 1386, 34, "j", ICE, align="r", u=u - .15)
     if nm == "court":
         shade(img, 560, 800, .45, 140); d = D["court"]; ct = G["court"]; A, B = np.array([0, 0, 0], F), np.array([ct[0], ct[1], 0], F)
-        k = float(ss(a, .7, 1.75)); S = A + (B - A) * np.linspace(0, k, 30)[:, None]; q = proj(S, c)
+        k = min(1.0, rl.reach(a)); S = A + (B - A) * np.linspace(0, k, 30)[:, None]; q = proj(S, c)
         for m in range(len(q) - 1):
             if m % 2 == 0:
                 if TH: line(img, q[m], q[m + 1], 10, INK, .75)
                 line(img, q[m], q[m + 1], 5 if TH else 4, ORG)
         pa, pb = P(0, 0, 20), P(ct[0], ct[1], 0)
+        if not TH: rect(img, pa[0] + 24, pa[1] + 4, pa[0] + 34 + layout(d["from"], "j", 38, 0)[1] + 12, pa[1] + 54, INK, .72 * float(ss(a, 1.75, 2.1)))      # 明るい金属の上でも読めるように
         text(img, d["from"], pa[0] + 34, pa[1] + 40, 38, "j", WHITE, u=a - .5)
         if k > .98:
             u = a - 1.75; r = 16 + 40 * (1 - eo(u / .4)); bracket(img, pb[0] - r, pb[1] - r, pb[0] + r, pb[1] + r, ORG, 1, 12, 3); text(img, d["to"], pb[0] + 34, pb[1] + 12, 38, "j", WHITE, u=u)
@@ -691,7 +740,7 @@ def events():
     # 鋼棒を中央から両端へ流れる光
     out += [dict(k="pulse", t=round(SC["method"][0] + m / 1.1, 3), len=round(36 / 15 / 1.1, 3)) for m in range(1, int(3 * BAR * 1.1) - 1)]
     # 裁判所への点線
-    v = np.linspace(0, 1.75, 700); k = np.array([float(ss(q, .7, 1.75)) for q in v]); out += [dict(k="dash", t=round(SC["court"][0] + float(v[np.searchsorted(k, min(.999, (m + .5) / 15))]), 3), i=m) for m in range(15)]
+    v = np.linspace(0, 1.75, 700); k = np.array([min(1.0, rl.reach(q)) for q in v]); out += [dict(k="dash", t=round(SC["court"][0] + float(v[np.searchsorted(k, min(.999, (m + .5) / 15))]), 3), i=m) for m in range(15)]
     # 粒: 速さ・浮き・着地の量・画面での広がりを 1/60 秒ごとに
     r = np.random.default_rng(5); FR = 60
     for e in D["look"]["grains"]:

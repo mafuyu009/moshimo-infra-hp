@@ -35,6 +35,25 @@ void raster(int nt, const float *v, const float *col, int W, int H, float *img, 
   }
 }
 
+// 面の番号と奥行きだけを書く。色は後で画素ごとに計算する。
+void rasterid(int nt, const float *v, const int32_t *id, int W, int H, int32_t *ib, float *zb) {
+  for (int t = 0; t < nt; t++) {
+    const float *p = v + 9 * t;
+    if (p[2] < 2.f || p[5] < 2.f || p[8] < 2.f) continue;
+    float x0 = p[0], y0 = p[1], x1 = p[3], y1 = p[4], x2 = p[6], y2 = p[7], area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+    if (fabsf(area) < 1e-4f) continue;
+    int xa = MAX(0, (int)floorf(MIN(x0, MIN(x1, x2)))), xb = MIN(W - 1, (int)ceilf(MAX(x0, MAX(x1, x2))));
+    int ya = MAX(0, (int)floorf(MIN(y0, MIN(y1, y2)))), yb = MIN(H - 1, (int)ceilf(MAX(y0, MAX(y1, y2))));
+    float ia = 1.f / area, i0 = 1.f / p[2], i1 = 1.f / p[5], i2 = 1.f / p[8];
+    for (int y = ya; y <= yb; y++) for (int x = xa; x <= xb; x++) {
+      float px = x + .5f, py = y + .5f, w0 = ((x1 - px) * (y2 - py) - (x2 - px) * (y1 - py)) * ia, w1 = ((x2 - px) * (y0 - py) - (x0 - px) * (y2 - py)) * ia, w2 = 1.f - w0 - w1;
+      if (w0 < -1e-4f || w1 < -1e-4f || w2 < -1e-4f) continue;
+      float z = 1.f / (w0 * i0 + w1 * i1 + w2 * i2); int i = y * W + x;
+      if (z < zb[i]) { zb[i] = z; ib[i] = id[t]; }
+    }
+  }
+}
+
 static inline void dab(float x, float y, float r, const float *c, float e, int W, int H, float *img) {
   if (r < 0.95f) {                       // 小さい粒はバイリニア
     int xi = (int)floorf(x - .5f), yi = (int)floorf(y - .5f);

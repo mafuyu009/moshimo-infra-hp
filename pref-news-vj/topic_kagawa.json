@@ -6,7 +6,7 @@
   "agenda": [["id", "概要"], ["form", "かたち"], ["log", "経緯"], ["split", "争点"], ["method", "工法"], ["court", "鑑定"]],
   "obj": {"lat": 34.3452, "lon": 134.0638},
   "look": {
-    "theme": "chart",
+    "theme": "base",
     "themed": {"photos": {"0": {"len": 0.62, "fade": 0.42, "wipe": true}}, "grains": {"0": {"beat": 1.35}}},
     "photos": [
       {"beat": 0, "len": 0.95, "fade": 1.1, "steps": [
@@ -24,7 +24,7 @@
       {"shot": "rise", "beat": 16, "len": 2.3, "fade": 0.7}, {"shot": "cols", "beat": 24, "len": 2.5, "fade": 0.8},
       {"shot": "sweep", "beat": 31, "len": 2.5, "fade": 0.5}, {"shot": "tile", "beat": 37, "len": 3, "fade": 0},
       {"shot": "duel", "beat": 48, "len": 5.6, "fade": 0.9}, {"shot": "slice", "beat": 60, "len": 3.8, "fade": 0.8},
-      {"shot": "city", "gain": 0.72, "beat": 75.6, "len": 3.6, "fade": 0.8}, {"shot": "last", "beat": 84, "len": 3.3, "fade": 0.7}],
+      {"shot": "last", "beat": 84, "len": 3.3, "fade": 0.7}],
     "grains": [{"kind": "form", "beat": 0.75}, {"kind": "burst", "beat": 40}, {"kind": "drift", "beat": 87.2}]
   },
   "hook": {"a": [["解体工事が始まって", 0]], "b": [["8か月。", 1]], "c": [["船は、", 0], ["まだそこにある。", 1]]},
@@ -50,5 +50,5 @@
     "rows": [["本体の着手", "時期は未定"], ["完了予定", "2027年9月 → 延期へ"]]},
   "court": {"from": "船の体育館", "to": "高松地方裁判所", "date": "2027.02.10", "k": "鑑定結果の報告期限", "note": "県は、結果を待たずに進める方針"},
   "last": {"a": "残すか、壊すか。", "q": "あなたの町なら、どうする？",
-    "src": ["KSB瀬戸内海放送／香川県 知事会見・教育長会見", "BUNGA NET／日経クロステック／愛媛新聞", "福井大学 石川研究室／再生委員会サイト", "地図 © OpenStreetMap contributors, Overture Maps", "空中写真 国土地理院・国土交通省／標高 AWS Terrain Tiles", "衛星 Contains modified Copernicus Sentinel data 2026", "建物の高さは推定。体育館は簡略モデル。車の光は演出。"]}
+    "src": ["KSB瀬戸内海放送／香川県 知事会見・教育長会見", "BUNGA NET／日経クロステック／愛媛新聞", "福井大学 石川研究室／再生委員会サイト", "建物 国土交通省 PLATEAU（高松市 2022年度）", "道路・海岸線 © OpenStreetMap contributors, Overture Maps", "空中写真・標高 国土地理院／国土交通省", "衛星 Contains modified Copernicus Sentinel data 2026", "体育館は簡略モデル。波・金属・車の光は演出。"]}
 }

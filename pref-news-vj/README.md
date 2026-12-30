@@ -1,7 +1,7 @@
 # 県ごとの時事ネタ × ブリーフィング風の縦型リール
 
 第1弾は「船の体育館」（旧香川県立体育館）。45秒・1080×1920・30fps・128BPM。
-実在の高松市の建物・道路・海岸線・山を海図のように塗り、その上で説明する（前の「黒地に細線」の見た目も残してある）。
+黒地に細い線で描いた実在の高松市（建物・道路・海岸線・等高線）と、金属・粒子・写真の場面で説明する。
 
 | ファイル | 役割 |
 |---|---|
@@ -9,7 +9,10 @@
 | `dialogue_kagawa.json` | 二人の掛け合いの台本。字幕、読み始めの時刻、声の高さと機械の強さ、音量 |
 | `RECORDING.md` | 録音用の台本と録り方 |
 | `fetch_map.py` | 公開データから、指定範囲の建物・道路・水面・標高を取る（約30秒） |
-| `build_city.py` | 取った地図を、描画用の線と面にまとめる |
+| `build_city.py` | 取った地図を、描画用の線と面にまとめる（道路・海岸線・鉄道・車の経路） |
+| `build_plateau.py` | 国土交通省 PLATEAU の3D都市モデルから、建物の形と高さを作る |
+| `build_terrain.py` | 国土地理院の標高タイルから、街と山の等高線を作る |
+| `relief.py` | 上の2つを読み込む。裁判所の場面の波と、街の金属の映り込みを計算する |
 | `fetch_photo.py` | 衛星写真と年代別の空中写真を取り、線画と同じ座標に敷き直す |
 | `build_chart.py` | 地図を面で塗るための下地（陸・海・公園・海岸からの距離・山）を作る |
 | `chart.py` | 配色と演出の表（テーマ）。塗り地図、時間の線、章のタブ、写真の窓 |
@@ -48,7 +51,19 @@ python3 fetch_map.py takamatsu 134.043 34.332 134.082 34.362   # 西 南 東 北
 python3 build_city.py
 ```
 
-遠景の山に使う `geo/takamatsu_wide.npz` は、`fetch_map.terrain((134.005,34.305,134.135,34.405), 13)` の結果。
+### 建物と等高線のデータの取り直し（`pip install shapely lxml mapbox-earcut contourpy` も必要）
+
+```sh
+A=https://api.plateauview.mlit.go.jp
+curl -s "$A/datacatalog/citygml/r:134.02,34.31,134.10,34.40" -o files.json      # 範囲（西,南,東,北）の CityGML の一覧
+# 建物（bldg）の url を選んで {"urls": [...]} にし、まとめて受け取る
+curl -s -X POST -H 'Content-Type: application/json' --data @req.json $A/citygml/pack     # → {"id": ...}
+curl -s $A/citygml/pack/ID/status ; curl -sL -o pack.zip $A/citygml/pack/ID.zip         # 受け取った GML は1つのフォルダに広げる
+python3 build_plateau.py GML                 # 建物 → geo/takamatsu_bldg.npz（約15秒）
+python3 build_terrain.py                     # 標高 → geo/takamatsu_terrain.npz（約15秒）
+```
+
+塗り地図 `chart` の遠景に使う `geo/takamatsu_wide.npz` は、`fetch_map.terrain((134.005,34.305,134.135,34.405), 13)` の結果。
 
 ## 自分の声を女性の機械音声にする
 
@@ -68,10 +83,10 @@ python3 build_city.py
 
 | 名前 | 見た目 |
 |---|---|
-| `chart` | **夜の海図（採用中）。** 黄土の陸、深い青緑の海、朱の差し色。船の体育館に合わせた |
+| `base` | **黒地に細線・オレンジ（採用中）** |
+| `chart` | 夜の海図。黄土の陸、深い青緑の海、朱の差し色（試して見送り。2026-12-30） |
 | `phosphor` | 燐光の緑一色 |
 | `ice` | 青白の作戦室 |
-| `base` | 黒地に細線・オレンジ（最初の見た目。1画素も変えずに描ける） |
 
 `chart` では、場面ごとに画面全体の色が変わる。
 
@@ -121,16 +136,17 @@ python3 fetch_photo.py sat TCI.tif                             # Sentinel-2（AW
 | `tile` | 37 | 屋根の板が波になって起き上がる | 民間団体が再生案 |
 | `duel` | 48 | 左から青、右から砂色の光。左右は同じ明るさ | 県と再生委員会の主張 |
 | `slice` | 60 | 手前の端から外側が消え、中の鋼棒が残る | 強い張力をかけた梁 |
-| `city` | 75.6 | 体育館から街がせり上がり、波が裁判所へ届く | 裁判所の鑑定 |
+| （`turn()`） | 73.5 | 裁判所へ伸びる線と同時に、体育館から波が広がる。通った所から建物が跳ね上がり、金属の街に変わる。場面の終わりまで金属のまま | 裁判所の鑑定 |
 | `last` | 84 | 光の帯が屋根を渡り、粒にほどける | 残すか、壊すか |
 
 ```sh
 python3.13 -m venv VENV && VENV/bin/pip install bpy==5.2.6            # Blender 本体。リポジトリの外に置く（約1GB）
 python3 film.py cams cams.json                                        # 本編のカメラを書き出す
-VENV/bin/python metal.py cams.json cache/metal rise --size .67 --spp 12   # 1場面ずつ。CPUで1コマ約10秒、8場面で約390コマ
+VENV/bin/python metal.py cams.json cache/metal rise --size .67 --spp 12   # 1場面ずつ。CPUで1コマ約10〜25秒、7場面で約390コマ
 python3 film.py render out --metal                                    # 金属の場面だけ描き直して、全体を書き出す
 ```
 
+- **裁判所の場面だけは Blender を使わず、`film.py` の `turn()` が直接計算する**（1コマ約5秒）。街が広くて建物が小さいので、Blender の縮小した絵ではぼやけるため。画面全体を切り替えず、波の通った所だけを金属にする。線の先・波の先頭・建物の跳ねは `relief.py` の同じ式で動く。出る時刻と届く時刻は `T0`・`T1`（v2 の音に合わせてある）。
 - 時刻・長さ・線画へ戻る速さは `topic_*.json` の `look.metal`（拍）。`metal.py` の `SHOTS` のコマ範囲と揃える。
 - `post()` が画面全体を明るくするので、金属の明るい面は `film.py` の `plate()` で先に抑えてある。
 - 動きと光の強さは `--size .34 --spp 10 --step 5` で先に確かめる（1場面30秒ほど）。
@@ -184,7 +200,8 @@ BGMはどの版も同じ。土台で v2 と違うのは、台詞の前後の合�
 - 書体: 英単語の見出しと札は Orbitron、数字と計器の表示は Michroma、日本語は IBM Plex Sans JP（すべて SIL Open Font License。`fonts/` にライセンス文）。**寸法や日付の数字に Orbitron を使わない**（7 が 1 に見え、2027 が 2021 と読める）
 - 地図: Overture Maps 2026-12-16.0（OpenStreetMap ほか, ODbL）。`geo/takamatsu_city.npz` はその加工データで、同じく ODbL。
   投稿には「© OpenStreetMap contributors, Overture Maps Foundation」の表記を残す。
-- 標高: AWS Terrain Tiles（Mapzen）
+- 建物: 国土交通省 PLATEAU 3D都市モデル（高松市 2022年度）。投稿には「3D都市モデル：国土交通省 PLATEAU」と残す
+- 標高: 国土地理院 標高タイル（`chart` の遠景だけ AWS Terrain Tiles）
 - 写真: 国土地理院の空中写真、Copernicus Sentinel-2。書き方は `SOURCES.md`
 
 ## 声
