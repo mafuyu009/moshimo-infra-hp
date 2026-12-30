@@ -14,7 +14,7 @@ P = {
                    near_half=3800, levels=(20, 46), near_layer="dem5a_png", box=(-2300, -2600, 2300, 4300), sat=dict(ext=[-11000, -11000, 11000, 13000], zone=141, e0=300000, n0=4000020),
                    wide=[-1700, -1500, 1500, 2600], close=[-450, -450, 550, 550]),
 }[EP]
-P.update(topic=f"topic_{EP}.json", talk=f"dialogue_{EP}.json", wave=dict(kagawa=1.35, nakano=2.0)[EP])                              # wave: 波の加速。1より大きいほど、先へ行くほど速い
+P.update(topic=f"topic_{EP}.json", talk=f"dialogue_{EP}.json", wave=dict(kagawa=1.35, nakano=2.0)[EP], loose=dict(kagawa=(1, 1), nakano=(2.0, 2.6))[EP])                              # loose: 締めで主役がほどけるときの、粒の動く幅と明るさ（建物が大きいほど上げる）。wave: 波の加速。1より大きいほど、先へ行くほど速い
 LON, LAT, ROT, GEO, PHOTO = P["lon"], P["lat"], P["rot"], P["geo"], P["photo"]
 KX, KY = 111320 * math.cos(math.radians(LAT)), 110940
 C, S = math.cos(math.radians(ROT)), math.sin(math.radians(ROT))

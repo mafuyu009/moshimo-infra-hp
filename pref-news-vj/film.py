@@ -563,11 +563,11 @@ def hud(img, t, i, c, nm):
         yp = y0 + (y1 - y0) * min(1.04, c["alt"] / top)
         for q in range(0, 5):
             y = y0 + (y1 - y0) * q / 4
-            if -14 < yp - y < 44: continue
+            if -14 < yp - y < 44 or X and nm == "last" and q == 0: continue
             line(img, (X0 - 22, y), (X0 - 6, y), 2, GREY, .8); text(img, f"{int(top * q / 4)}" if q else "0 GL", X0, y + 8, 22, "m", GREY, .85)
         y = yp; line(img, (X0 - 26, y), (X0 + 62, y), 3, ORG); text(img, f"ALT {c['alt']:06.1f} M", X0, y - 12, 24, "m", ORG)
     # 左下: 進行表
-    if ph < .3 and nm not in ("last", "log", "court") and not (nm == "form" and t - SC["form"][0] > .45):
+    if ph < .3 and nm not in ("last", "log", "court") and not (nm == "form" and t - SC["form"][0] > (.26 if X else .45)):
         y = 1540; text(img, "BRIEFING", X0, y - 6, 24, "m", GREY); line(img, (X0, y + 8), (X0 + 420, y + 8), 1.4, GREY, .6)
         for q, (key, ja) in enumerate(D["agenda"]):
             cx, cy = X0 + (q % 2) * 226, y + 46 + (q // 2) * 40; now = key == nm; done = ORDER.index(key) < ORDER.index(nm)

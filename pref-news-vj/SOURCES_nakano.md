@@ -15,7 +15,7 @@
 | 2021.05 区と事業者が建て替えの協定 | 2021年5月6日、野村不動産を代表とするグループと協定 | Wikipedia |
 | 61階・約250mの計画（のちの案） | 地上61階、高さ約250mの複合施設。2021年の協定時の案から変わった、のちの姿 | 朝日新聞（2025/3、2025/8） |
 | 2025.06 工事費の高騰で、計画は白紙 | 2024年9月に工事費が900億円超増える見通し。2025年6月19日に区議会が協定の解除を可決 | 朝日新聞（2025/8）、日刊旧建築 |
-| 2026.12 計画の改定を最大1年延期 | 2027年2月の予定を2027年度中へ。12月2日の建設委員会と12月17日の区長会見 | Business Insider（12/21）、ConShift |
+| 2026.12 計画の改定を最大1年延期 | 2027年2月の予定を2027年度中へ。12月2日の建設委員会と12月17日の区長会見 | Business Insider（12/21）、東京新聞（12/17の会見）、ConShift |
 | 中野区「再利用は想定しない。駅前を一体で整備し、建て替える。」 | 区の公式の説明の要約 | 中野区 Q&A、区長メッセージ |
 | 改修を求める側「竣工図があれば、改修は可能だ。解体は妥当でない。」 | 建築家2人の発言の要約。「竣工から50年余りで解体というのは全く妥当ではない」 | Business Insider（6月） |
 | 2026年6月の区長選でも、争点になった | 主な争点の一つになり、現職が3選 | Business Insider（12/21） |
@@ -37,6 +37,7 @@
 - 中野区 [駅周辺まちづくりQ&A](https://www.city.tokyo-nakano.lg.jp/kusei/kousou/bunyabetsu/machizukuri/nakanoeki/gaiyo/ekishuQA.html) ／ [区長メッセージ](https://www.city.tokyo-nakano.lg.jp/machizukuri/machizukuri/nakanoekisyuhen/kaiken_message.html) ／ [区長会見資料 2026年3月](https://www.city.tokyo-nakano.lg.jp/kusei/public/houdou/2026/20260326kisyakaiken.files/260326main2.pdf)
 - 中野区議会 建設委員会資料 [2026年11月](https://kugikai-nakano.jp/shiryou/26113014028.pdf) ／ [2026年3月](https://kugikai-nakano.jp/shiryou/26312111525.pdf)
 - Business Insider Japan [2026年12月21日](https://www.businessinsider.jp/article/2612-nakano-sunplaza-redevelopment-delay-ruins/)、2026年6月（竣工図と改修の記事）
+- 東京新聞 [2026年12月の区長会見](https://www.tokyo-np.co.jp/article/535653)
 - 朝日新聞 [2025年3月](https://www.asahi.com/articles/ASV3B2F11V3BOXIE008M.html) ／ [2025年8月](https://www.asahi.com/articles/AST8Y2W8VT8YOXIE02LM.html)
 - 日建設計 [社史](https://www.nikken.jp/ja/about/projects_history/corporate_history/07_02.html) ／ 日刊旧建築 [中野サンプラザ](https://note.com/alterbau/n/nbf8018efeb87) ／ ConShift [2026年12月21日](https://conshift.net/2026/12/21/post-2408/) ／ Wikipedia「中野サンプラザ」
 

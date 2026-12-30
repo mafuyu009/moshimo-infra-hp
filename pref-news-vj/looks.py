@@ -5,12 +5,13 @@ import json, math, os
 import numpy as np
 from PIL import Image
 
-from place import PHOTO
+from place import PHOTO, P as _P
 
 HERE = os.path.dirname(os.path.abspath(__file__)); F = np.float32
 LINE, ORG = np.array([.80, .785, .73], F), np.array([1.0, .43, .19], F)
 N_CITY, N_SHIP, R_CITY = 230000, 60000, 1150.0
 PH, Q = {}, {}
+LOOSE = _P["loose"]
 
 
 def ss(x, a, b): x = np.clip((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x)
@@ -98,7 +99,7 @@ def place(kind, w, a, sel=None):
             P = T + (o * (10 + 20 * h[:, :1]) + np.array([0, 0, 1], F) * (4 + 34 * h[:, 1:2] ** 2) + flow(T, a * 1.4) * 7) * e[:, None]; col = LINE + (ORG * 1.5 - LINE) * hot; al = al * (1 - ss(a, 1.0, 2.1))
     else:                                                                 # 問い: 船がほどけて漂い、決まらないまま半分もどる。街にも波が渡る
         if w == "s":
-            p = ss(a - .1 - 1.1 * h[:, 0], 0, 1.5) * (1 - .62 * ss(a, 1.9 + .8 * h[:, 2:3].ravel(), 3.6)); P = T + (np.array([15, -5, 17], F) * (.3 + h[:, 1:2]) + flow(T * 2.2, a * 1.5) * 5.5) * p[:, None]
+            p = ss(a - .1 - 1.1 * h[:, 0], 0, 1.5) * (1 - .62 * ss(a, 1.9 + .8 * h[:, 2:3].ravel(), 3.6)); P = T + (np.array([15, -5, 17], F) * (.3 + h[:, 1:2]) + flow(T * 2.2, a * 1.5) * 5.5) * p[:, None] * LOOSE[0]
             col = LINE + (ORG * 1.15 - LINE) * (.55 * p)[:, None]; al = al * ss(a, 0, .35)
         else:
             u = a - .95; p = np.maximum(u - r / 430, 0); e = (1 - np.exp(-8 * p)) * np.exp(-2.2 * p) * 1.5; hot = np.exp(-((u * 430 - r) / 55) ** 2)[:, None] if u > 0 else np.zeros((n, 1), F)
@@ -111,5 +112,5 @@ def grains(kind, a, img, zb, c, proj, draw, W, H):
         P, col, al = place(kind, w, a); p = proj(P, c); m = np.where((al > .01) & (p[:, 2] > 5) & (p[:, 0] > -30) & (p[:, 0] < W + 30) & (p[:, 1] > -30) & (p[:, 1] < H + 30))[0]
         if not len(m): continue
         p1 = proj(place(kind, w, a + 1 / 70, m)[0], c); p0 = p[m]; z = p0[:, 2]; r = np.clip((.20 if w == "c" else .13) * c["foc"] / z, .85, 2.6); fog = np.exp(-np.maximum(z - c["dist"], 0) / (c["dist"] * 1.2 + 700))
-        b = al[m] * fog * np.clip(r * r * 1.25, .75, 5) * (1.45 if w == "c" else min(1.0, 2000 * (c["foc"] / c["dist"]) ** 2 / N_SHIP) * 1.1)
+        b = al[m] * fog * np.clip(r * r * 1.25, .75, 5) * (1.45 if w == "c" else min(1.0, 2000 * (c["foc"] / c["dist"]) ** 2 / N_SHIP * (LOOSE[1] if kind == "drift" else 1)) * 1.1)
         draw(p0, p1, np.asarray(col)[m] * b[:, None], r, img, zb)
