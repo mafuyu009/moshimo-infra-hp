@@ -225,6 +225,13 @@ def last_setup():
 SHOTS = {"rise": (16, 19, rise_setup, rise), "cols": (24, 27.4, cols_setup, cols), "sweep": (31, 34, sweep_setup, sweep), "tile": (37, 40, tile_setup, tile), "duel": (48, 54.5, duel_setup, duel), "slice": (60, 64.6, slice_setup, slice_), "last": (84, 88, last_setup, lambda X, b: sweep(X, b, -120, 150, 3.4))}
 
 
+def taken(p):
+    """--keep で2つ同時に動かしたとき、同じコマを描かない。落ちた作業の印は10分で無効になる"""
+    if os.path.exists(p) and time.time() - os.path.getmtime(p) > 600: os.remove(p)
+    try: os.close(os.open(p, os.O_CREAT | os.O_EXCL)); return False
+    except FileExistsError: return True
+
+
 def main():
     a = sys.argv[1:]; opt = lambda k, d: type(d)(a[a.index(k) + 1]) if k in a else d; C = json.load(open(a[0])); out = a[1]; nm, _, rg = a[2].partition(":"); b0, b1, setup, step = SHOTS[nm]
     bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.engine = "CYCLES"; s.cycles.device = "CPU"; s.cycles.samples = opt("--spp", 32); s.cycles.use_adaptive_sampling = True; s.cycles.adaptive_threshold = .06; s.cycles.use_denoising = True; s.cycles.denoiser = "OPENIMAGEDENOISE"
@@ -236,9 +243,9 @@ def main():
     if rg: p, _, q = rg.partition("-"); fr = range(int(p), int(q or p) + 1, opt("--step", 1))
     for i in fr:
         p = f"{out}/{nm}/{i:05d}.png"
-        if os.path.exists(p) and "--keep" in a: continue
+        if "--keep" in a and (os.path.exists(p) or taken(f"{out}/{nm}/.busy-{i:05d}")): continue
         T = time.time(); c = C[i]; r, v, f = c["M"]; cam.matrix_world = Matrix(((r[0], v[0], -f[0], c["eye"][0]), (r[1], v[1], -f[1], c["eye"][1]), (r[2], v[2], -f[2], c["eye"][2]), (0, 0, 0, 1)))
-        cd.lens = c["foc"] / W * 36; cd.shift_y = (c["cy"] - H / 2) / W; X["c"] = c; step(X, i / FPS / BEAT - b0); s.render.filepath = p; bpy.ops.render.render(write_still=True); print("FRAME", nm, i, round(time.time() - T, 1), "s", flush=True)
+        cd.lens = c["foc"] / W * 36; cd.shift_y = (c["cy"] - H / 2) / W; X["c"] = c; step(X, i / FPS / BEAT - b0); s.render.filepath = h = f"{out}/{nm}/.{i:05d}.png"; bpy.ops.render.render(write_still=True); os.replace(h, p); print("FRAME", nm, i, round(time.time() - T, 1), "s", flush=True)
 
 
 if __name__ == "__main__": main()

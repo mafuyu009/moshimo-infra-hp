@@ -112,7 +112,9 @@ def floor(img, zb, c):
 
 def over(img, zb, t, c):
     """金属の絵の上に、計画の塔を重ねる"""
-    if f["PLAN"] <= t < f["VOID"]: tower(img, zb, t, c)
+    if not f["PLAN"] <= t < f["VOID"]: return
+    if zb is None: s = f["G"]["ship"]; zb = np.full((f["H"], f["W"]), 1e9, F); raster(np.zeros_like(img), zb, s.tri, np.zeros((len(s.tri), 3), F), c)      # 建物の裏に回る線を隠す
+    tower(img, zb, t, c)
 
 
 # ---------------------------------------------------------------- 粒

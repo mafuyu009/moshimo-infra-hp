@@ -372,7 +372,10 @@ def render3d(t):
     init(); nm = scene(t); c = cam(t)
     img, zb = back().copy() if not TH else ch.field(nm, c) if nm == "form" else None, np.full((H, W), 1e9, F); now[0] = t
     ms, _, ma = steel(t)
-    if ma >= 1 and not lk.state(D["look"]["grains"], BEAT, t)[0]: return plate(ms, int(round(t * FPS))), c, nm
+    if ma >= 1 and not lk.state(D["look"]["grains"], BEAT, t)[0]:
+        img = plate(ms, int(round(t * FPS)))
+        if X: X.over(img, None, t, c)
+        return img, c, nm
     g = dict(hook=1.0, id=.52, form=0, log=.80, split=.34, method=.26, court=.95, last=1.0)[nm]
     if img is None: img, gx, gy, gz = ch.ground(t, c, nm); ch.hills(img, zb, c, nm); g = dict(hook=1.0, id=.75, log=.90, split=.55, method=.62, court=1.0, last=1.0)[nm]
     if not TH and nm != "form" and shot(t)[1] < 1: hills(img, zb, c, (.42 if nm in ("split", "method") else .70) * g, (.74, .76, .74), None if not court_a(t) else lambda x: 1.2 * ss(rl.reach(court_a(t)) * float(np.hypot(*G["court"])) - x, 0, 200))
