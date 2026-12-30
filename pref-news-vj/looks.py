@@ -5,6 +5,8 @@ import json, math, os
 import numpy as np
 from PIL import Image
 
+from place import PHOTO
+
 HERE = os.path.dirname(os.path.abspath(__file__)); F = np.float32
 LINE, ORG = np.array([.80, .785, .73], F), np.array([1.0, .43, .19], F)
 N_CITY, N_SHIP, R_CITY = 230000, 60000, 1150.0
@@ -17,7 +19,7 @@ def ss(x, a, b): x = np.clip((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x
 # ---------------------------------------------------------------- 写真
 def load(name):
     if name in PH: return PH[name]
-    p, m = f"{HERE}/geo/{name}.jpg", f"{HERE}/geo/{name}.json"
+    p, m = f"{HERE}/geo/{PHOTO}{name}.jpg", f"{HERE}/geo/{PHOTO}{name}.json"
     if not os.path.exists(p): PH[name] = None; return None
     im = np.asarray(Image.open(p).convert("RGB"), F) / 255; y = im.mean(2); ok = y > .02; lo, hi = np.percentile(y[ok], (1, 97))
     im = np.clip((im - lo * .8) / (hi - lo * .8), 0, 1.6); land = im.mean(2)[ok]; im *= (.34 if name == "photo_sat" else .46) / np.median(land[land > np.percentile(land, 45)]); im = im / (1 + .62 * im) * 1.12      # 年代や撮影機がちがっても、街の明るさを揃える

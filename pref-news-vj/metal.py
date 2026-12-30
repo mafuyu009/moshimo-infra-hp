@@ -9,7 +9,7 @@ import bpy
 from mathutils import Matrix
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import relief as rl
-import ship as sp
+if os.environ.get("EP", "kagawa") == "kagawa": import ship as sp                    # 2本目からは metal_題材.py が形を作る
 
 W, H, BEAT, FPS = 1080, 1920, .46875, 30
 ORG, ICE, SAND = (1.0, .30, .07), (.22, .55, 1.0), (1.0, .62, .20)

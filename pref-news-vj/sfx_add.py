@@ -9,9 +9,9 @@
 import sys
 from scipy.io import wavfile
 from synth import *
-from synth import HERE, T, json, os
+from synth import EP, HERE, T, json, os
 
-EV = json.load(open(os.path.join(HERE, "events_kagawa.json"), encoding="utf-8")); R = np.random.default_rng(23)
+EV = json.load(open(os.path.join(HERE, f"events_{EP}.json"), encoding="utf-8")); R = np.random.default_rng(23)
 nz = lambda d: R.normal(0, 1, int(d * SR))
 SCALE = [hz(m) for m in (62, 65, 67, 69, 72, 74, 77, 79)]                # 294〜784Hz（ニ短調の5音）。土台の曲とぶつからない
 TICK = .62                                                               # 接点音の大きさ（本体=1）

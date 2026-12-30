@@ -17,8 +17,8 @@ import numpy as np
 from scipy.io import wavfile
 from scipy.signal import butter, fftconvolve, resample_poly, sosfilt
 
-HERE = os.path.dirname(os.path.abspath(__file__)); SR = 48000
-J = json.load(open(os.path.join(HERE, "dialogue_kagawa.json"), encoding="utf-8")); L = J["lines"]; CAST = J["cast"]
+HERE = os.path.dirname(os.path.abspath(__file__)); EP = os.environ.get("EP", "kagawa"); SR = 48000
+J = json.load(open(os.path.join(HERE, f"dialogue_{EP}.json"), encoding="utf-8")); L = J["lines"]; CAST = J["cast"]
 role = lambda l: l["id"][-1]
 
 
@@ -165,7 +165,7 @@ def master(p, x, to=-14.0):
 
 def layers(out):
     """効果音 = 土台（score.py）+ 追加の層（sfx_add.py）。土台の大きさは変えず、層ごとの倍率だけで調整する"""
-    G = J["mix"]; r = lambda k: wavfile.read(f"{out}/{k}.wav")[1].astype(np.float64); return G["sfx"] * (r("sfx_base") + sum(g * r("sfx_" + k) for k, g in G["add"].items()))
+    G = J["mix"]; r = lambda k: wavfile.read(f"{out}/{k}.wav")[1].astype(np.float64); return G["sfx"] * (r("sfx_base") + sum(g * r("sfx_" + k) for k, g in G["add"].items() if g))
 
 
 def mix(wet, out):

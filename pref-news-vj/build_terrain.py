@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""国土地理院の標高タイル → 山の面と等高線 geo/takamatsu_terrain.npz。座標は build_city.py と同じ。
+"""国土地理院の標高タイル → 山の面と等高線 geo/*_terrain.npz。座標は place.py。
 near = 街の中心 ±3.8km（航空レーザ測量の5mメッシュ dem5a、4m/画素）、mid = ±10km（10mメッシュ dem、16m/画素）。
 街の平らな所の等高線（1mごと）はここで線にする。山の等高線（10mごと、50mごとを太く）は relief.py が標高から画素ごとに引く。
 """
@@ -9,9 +9,7 @@ import contourpy
 from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 
-LON, LAT, ROT = 134.0637951, 34.3451998, 5.8
-KX, KY = 111320 * math.cos(math.radians(LAT)), 110940
-c, s = math.cos(math.radians(ROT)), math.sin(math.radians(ROT))
+from place import P, LON, LAT, KX, KY, C as c, S as s, GEO
 
 
 def tile(a):
@@ -50,9 +48,9 @@ os.makedirs("cache/terrain", exist_ok=True)
 hn, an, k1 = grid("dem5a_png", 15, 3800, 4.0); hm, am, k2 = grid("dem_png", 14, 10000, 16.0); print("タイル", k1, k2, "| 5m: 欠け %.2f 標高 %.1f〜%.1f" % (an.mean(), hn.min(), hn.max()), "| 10m: 欠け %.2f 〜%.1f" % (am.mean(), hm.max()))
 # 5mの欠け（水面）は、近くの陸の値へなめらかに落とす
 w = gaussian_filter((~an).astype("f4"), 6); flat = gaussian_filter(np.where(an, 0, hn), 6) / np.maximum(w, 1e-3); flat = np.where(an, np.nan, flat)
-cs, cl = lines(np.ma.masked_invalid(np.where(flat < 9.5, flat, np.nan)), 3800, 4.0, np.arange(1, 9), 260); print("街の等高線", len(cs), {int(z): int((cl == z).sum()) for z in np.unique(cl)})
+cs, cl = lines(np.ma.masked_invalid(np.where(flat < P["levels"][1] + .5, flat, np.nan)), 3800, 4.0, np.arange(*P["levels"]), 260); print("街の等高線", len(cs), {int(z): int((cl == z).sum()) for z in np.unique(cl)})
 hs = gaussian_filter(np.where(am, 0, hm), .8)                             # 山の等高線は、描くときに画素ごとに引く
-np.savez_compressed("geo/takamatsu_terrain.npz", h=np.round(hs * 10).astype("i2"), half=np.float32(10000), res=np.float32(16), flat=np.round(np.nan_to_num(flat, nan=0) * 100).astype("i2"), fhalf=np.float32(3800), fres=np.float32(4), cs=cs, cl=cl.astype("u1"))
+np.savez_compressed(f"geo/{GEO}_terrain.npz", h=np.round(hs * 10).astype("i2"), half=np.float32(10000), res=np.float32(16), flat=np.round(np.nan_to_num(flat, nan=0) * 100).astype("i2"), fhalf=np.float32(3800), fres=np.float32(4), cs=cs, cl=cl.astype("u1"))
 import scipy.ndimage as nd
 pk = (hs == nd.maximum_filter(hs, 61)) & (hs > 60)
 for j, i in sorted(np.argwhere(pk), key=lambda q: -hs[q[0], q[1]])[:14]:

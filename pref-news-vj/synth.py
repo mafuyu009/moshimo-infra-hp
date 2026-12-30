@@ -3,9 +3,9 @@ import json, os
 import numpy as np
 from scipy.signal import butter, fftconvolve, sosfilt
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-T = json.load(open(os.path.join(HERE, "topic_kagawa.json"), encoding="utf-8"))
-VO = json.load(open(os.path.join(HERE, "dialogue_kagawa.json"), encoding="utf-8"))["lines"]
+HERE = os.path.dirname(os.path.abspath(__file__)); EP = os.environ.get("EP", "kagawa")
+T = json.load(open(os.path.join(HERE, f"topic_{EP}.json"), encoding="utf-8"))
+VO = json.load(open(os.path.join(HERE, f"dialogue_{EP}.json"), encoding="utf-8"))["lines"]
 SR = 48000; BEAT = 60 / T["bpm"]; BAR = 4 * BEAT
 SC, b = {}, 0
 for k, n in T["scenes"]: SC[k] = (b, b + n); b += n

@@ -3,6 +3,32 @@
 第1弾は「船の体育館」（旧香川県立体育館）。45秒・1080×1920・30fps・128BPM。
 黒地に細い線で描いた実在の高松市（建物・道路・海岸線・等高線）と、金属・粒子・写真の場面で説明する。
 
+第2弾は「中野サンプラザ」（東京都）。見た目・場面の順番・時刻・音は第1弾と同じ型で、題材だけを替えた。
+
+## 題材を選ぶ（環境変数 `EP`）
+
+どの道具も `EP` で題材を選ぶ。書かなければ第1弾（`kagawa`）。
+
+```sh
+EP=nakano python3 film.py sheet out/check.jpg 0 2.6 9.4 18.9
+EP=nakano python3 film.py cams cams_n.json && VENV/bin/python metal_nakano.py cams_n.json cache/metal_n rise --size .67 --spp 12
+EP=nakano FILM_METAL=cache/metal_n python3 film.py render out --jobs 4
+```
+
+| 題材ごとに作るもの | 第1弾 | 第2弾 |
+|---|---|---|
+| 場所・座標・データの範囲 | `place.py` の `kagawa` | `place.py` の `nakano` |
+| テロップ・数字・出典／台本 | `topic_kagawa.json`／`dialogue_kagawa.json` | `topic_nakano.json`／`dialogue_nakano.json` |
+| 主役の建物の形 | `ship.py` | `sunplaza.py` |
+| カメラと、場面ごとの図解 | `film.py` の中 | `nakano.py`（`film.py` が読み込む） |
+| 金属の場面 | `metal.py` の中 | `metal_nakano.py`（`metal.py` の道具を使う） |
+| 出典の表／録音用の台本 | `SOURCES.md`／`RECORDING.md` | `SOURCES_nakano.md`／`RECORDING_nakano.md` |
+
+- **3本目からは `nakano.py` と `metal_nakano.py` を写して直す。** 場面の順番と拍を変えなければ、音は v2 のまま使える（`EP=nakano python3 score.py out` の結果は v2 と一致する）。
+- 下描きのときは `FILM_DRAFT=1` を付けると、まだ描いていない金属の場面が線画のまま出る。
+- 主役の建物は、正面が低い建物に隠れない向きを先に探す。争点と費用の場面では、手前の建物を透かしている（`nakano.py` の `THRU`）。
+- 建物の高さが94mあるので、カメラは第1弾の約2倍離している。
+
 | ファイル | 役割 |
 |---|---|
 | `topic_kagawa.json` | 場面の長さ（小節数）、テロップ、数字、出典 |
@@ -10,6 +36,7 @@
 | `RECORDING.md` | 録音用の台本と録り方 |
 | `fetch_map.py` | 公開データから、指定範囲の建物・道路・水面・標高を取る（約30秒） |
 | `build_city.py` | 取った地図を、描画用の線と面にまとめる（道路・海岸線・鉄道・車の経路） |
+| `build_roads.py` | 道路・線路・水面をまとめる（第2弾から。Overture の書き出しを渡す） |
 | `build_plateau.py` | 国土交通省 PLATEAU の3D都市モデルから、建物の形と高さを作る |
 | `build_terrain.py` | 国土地理院の標高タイルから、街と山の等高線を作る |
 | `relief.py` | 上の2つを読み込む。裁判所の場面の波と、街の金属の映り込みを計算する |
@@ -151,9 +178,9 @@ python3 film.py render out --metal                                    # 金属�
 - 時刻・長さ・線画へ戻る速さは `topic_*.json` の `look.metal`（拍）。`metal.py` の `SHOTS` のコマ範囲と揃える。
 - `post()` が画面全体を明るくするので、金属の明るい面は `film.py` の `plate()` で先に抑えてある。
 - 動きと光の強さは `--size .34 --spp 10 --step 5` で先に確かめる（1場面30秒ほど）。
-- 効果音は、v2の音だけを金属の場面の頭に鳴らし直した版がある（`editor/edit_metal.json` を `editor/render.py --audio` で書き出す）。
+- 効果音は、v2の音だけを金属の場面の頭に鳴らし直した版がある（`editor/edit_metal.json`、第2弾は `editor/edit_metal_nakano.json` を `editor/render.py --audio` で書き出す）。
 
-別の県では、`fetch_photo.py` の中心座標と、衛星写真の範囲（いまは 53SMU の式）を直す。
+別の県では、`place.py` に場所と範囲を足す（衛星写真の座標の式も同じ所にある）。
 
 ## 効果音のつけ方
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""国土交通省 PLATEAU の3D都市モデル（CityGML）→ 描画用の線と面 geo/takamatsu_bldg.npz。座標は build_city.py と同じ。
-  python3 build_plateau.py GML_DIR
+"""国土交通省 PLATEAU の3D都市モデル（CityGML）→ 描画用の線と面 geo/*_bldg.npz。座標は place.py。
+  EP=kagawa python3 build_plateau.py GML_DIR
 GML は公式APIでまとめて受け取れる（README の「建物データの取り直し」）。高さは航空測量による実測値。
 LOD2（屋根の形まである建物）はその面をそのまま、LOD1 は実測の高さの箱で描く。屋根の形がない建物に、形を足すことはしない。
 """
@@ -10,13 +10,12 @@ import numpy as np
 import shapely, mapbox_earcut
 from lxml import etree
 
-LON, LAT, ROT = 134.0637951, 34.3451998, 5.8
-KX, KY = 111320 * math.cos(math.radians(LAT)), 110940
-c, s = math.cos(math.radians(ROT)), math.sin(math.radians(ROT))
+from place import P, LON, LAT, KX, KY, C as c, S as s, GEO, local
 GML, BLD = "{http://www.opengis.net/gml}", "{http://www.opengis.net/citygml/building/2.0}"
-SHIP = 14                                                                 # この半径に中心がある建物は体育館そのもの（別モデル）
-FINE = 1900                                                               # 体育館か裁判所からこの距離までは細部を残す
-COURT = (-1349.2, 126.1)
+SHIP = P["self_r"]                                                       # この半径に中心がある大きな建物は主役そのもの（別モデル）
+FINE = P["fine"]                                                         # 主役か、線で結ぶ相手からこの距離までは細部を残す
+FAR, TALL = P["far"]                                                     # FAR より遠くは、高さ TALL m 以上の建物だけ（遠景の軽さのため）
+COURT = local(*P["target"])
 
 
 def ring(e):
@@ -46,7 +45,9 @@ def one(b):
     if np.hypot(*ctr) < SHIP and g.area > 900: return None
     if d > FINE and g.area < 45: return None
     h = float(top[0][0, 2] - z0)
-    if walls and d < FINE:
+    if np.hypot(*ctr) > FAR and h < TALL and g.area < 900: return None
+    mh = b.findtext(BLD + "measuredHeight"); big = P["far"][1] and mh and float(mh) > 90                                  # 遠くの超高層も、屋根の形があれば使う（箱の高さは平均なので、尖った建物が低く出る）
+    if walls and (d < FINE or big):
         for e in walls:
             wall = e.tag.endswith("WallSurface")
             for r in polygons(e):
@@ -87,6 +88,6 @@ if __name__ == "__main__":
     o = 0
     for r in R: r[2] = r[2] + o; r[4] = r[4] + o; o += len(r[5])
     E, Ek, Eb, T, Tb, cen, year, lod, st = (np.concatenate([r[i] for r in R]) for i in range(9)); r0 = np.hypot(cen[:, 0], cen[:, 1])
-    np.savez_compressed("geo/takamatsu_bldg.npz", E=E, Ek=Ek, Eb=Eb.astype("i4"), T=T, Tb=Tb.astype("i4"), cen=cen, year=year, lod=lod, st=st)
+    np.savez_compressed(f"geo/{GEO}_bldg.npz", E=E, Ek=Ek, Eb=Eb.astype("i4"), T=T, Tb=Tb.astype("i4"), cen=cen, year=year, lod=lod, st=st)
     print("建物", len(cen), "屋根の形あり", int((lod == 2).sum()), "辺", len(E), "三角", len(T), "| 300m以内", int((r0 < 300).sum()), "1km以内", int((r0 < 1000).sum()), "| 建築年が分かる", int((year > 0).sum()), "| 高さ 中央値 %.1f 最大 %.1f" % (np.median(cen[:, 2]), cen[:, 2].max()))
     for q in cen[np.argsort(-cen[:, 2])[:6]]: print("  高い建物 %.0f m  位置 (%.0f, %.0f)" % (q[2], q[0], q[1]))

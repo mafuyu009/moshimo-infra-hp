@@ -4,18 +4,20 @@
 """
 import json, math, os
 import numpy as np
+from place import P as PL, GEO, ROT
 
 HERE = os.path.dirname(os.path.abspath(__file__)); F = np.float32; R = {}
-LOW, BASE = 8.0, 5.0                                                      # 標高 LOW m より高い所を山として立てる。街は標高 BASE m 前後なので、そこを地面の 0 とする
+LOW, BASE, PW = PL["low"], PL["base"], PL["wave"]
+#                                                     # 標高 LOW m より高い所を山として立てる。街は標高 BASE m 前後なので、そこを地面の 0 とする
 T0, T1 = .70, 1.75                                                        # 裁判所の場面: 線と波が出る時刻、裁判所に届く時刻（場面の頭からの秒。v2 の音の刻みと同じ）
 ss = lambda x, a, b: (lambda q: q * q * (3 - 2 * q))(np.clip((x - a) / (b - a), 0, 1))
 
 
 # ---------------------------------------------------------------- 波
-def reach(a): return max(0.0, (a - T0) / (T1 - T0)) ** 1.35               # 波の先頭。裁判所までの距離を 1 とした半径。届いたあとも街の外まで広がる
+def reach(a): return max(0.0, (a - T0) / (T1 - T0)) ** PW               # 波の先頭。裁判所までの距離を 1 とした半径。届いたあとも街の外まで広がる
 
 
-def since(r, a, L): return a - (T0 + (T1 - T0) * (np.maximum(r, 1) / L) ** (1 / 1.35))      # 半径 r の所を波が通ってからの秒
+def since(r, a, L): return a - (T0 + (T1 - T0) * (np.maximum(r, 1) / L) ** (1 / PW))      # 半径 r の所を波が通ってからの秒
 
 
 def crest(q): return np.where(q > 0, np.minimum(q / .06, 1) * np.exp(-np.maximum(q - .06, 0) / .20), 0)      # 通った直後だけ 1 になる山
@@ -34,7 +36,7 @@ def height(x, y, px=1.0): k = int(np.clip(round(math.log2(max(px / R["res"], 1))
 
 def load(G):
     """街のデータを G に入れる"""
-    b = np.load(f"{HERE}/geo/takamatsu_bldg.npz"); z = np.load(f"{HERE}/geo/takamatsu_terrain.npz"); R["half"], R["res"] = float(z["half"]), float(z["res"]); R["hb"] = [z["h"].astype(F) / 10]
+    b = np.load(f"{HERE}/geo/{GEO}_bldg.npz"); z = np.load(f"{HERE}/geo/{GEO}_terrain.npz"); R["half"], R["res"] = float(z["half"]), float(z["res"]); R["hb"] = [z["h"].astype(F) / 10]
     for _ in range(3): a = R["hb"][-1]; a = a[: a.shape[0] // 2 * 2, : a.shape[1] // 2 * 2]; R["hb"].append((a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) / 4)
     cen = b["cen"]; g = height(cen[:, 0], cen[:, 1]); up = np.where(g > LOW, g - BASE, 0).astype(F); E, T, Eb, Tb = b["E"].copy(), b["T"].copy(), b["Eb"], b["Tb"]; R.update(z0=up, Ez=E[..., 2].copy(), Tz=T[..., 2].copy()); E[..., 2] += up[Eb][:, None]; T[..., 2] += up[Tb][:, None]
     G.update(E=E, Ek=b["Ek"], Eb=Eb, T=T, Tb=Tb, cen=cen); r = np.zeros(len(cen), F); np.maximum.at(r, Tb, np.linalg.norm(T[..., :2] - cen[Tb][:, None, :2], axis=2).max(1)); R["rad"] = np.hypot(r, cen[:, 2] / 2 + 1); R["mid"] = np.c_[cen[:, :2], up + cen[:, 2] / 2].astype(F); R["rc"] = np.hypot(cen[:, 0], cen[:, 1])
@@ -50,7 +52,7 @@ def seen(c, W, H, tiny=.45):
 
 
 # ---------------------------------------------------------------- 裁判所の場面の金属（街が広く、建物が小さいので、Blender ではなく本編の解像度で直接計算する）
-SUN = np.array([math.cos(math.radians(-104.2)) * math.cos(math.radians(32)), math.sin(math.radians(-104.2)) * math.cos(math.radians(32)), math.sin(math.radians(32))], F)      # 冬の昼過ぎ: 真北から200度、高さ32度
+SUN = (lambda a, e: np.array([math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)], F))(math.radians(-110 + ROT), math.radians(32))      # 冬の昼過ぎ: 真北から200度、高さ32度
 STEEL = np.array([(0, .006, .007, .010), (.10, .040, .043, .050), (.30, .165, .170, .182), (.60, .52, .53, .55), (1.0, 1.0, .99, .97)], F)      # 明るさ → 白銀の色
 
 

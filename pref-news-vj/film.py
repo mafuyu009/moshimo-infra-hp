@@ -14,12 +14,14 @@ from scipy.ndimage import gaussian_filter, zoom
 import chart as ch
 import looks as lk
 import relief as rl
-import ship as sp
+from place import EP, P as PL, ROT, GEO
+if EP == "kagawa": import ship as sp
+else: import sunplaza as sp
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H, FPS = 1080, 1920, 30
 F = np.float32
-D = json.load(open(os.path.join(HERE, "topic_kagawa.json"), encoding="utf-8"))
+D = json.load(open(os.path.join(HERE, PL["topic"]), encoding="utf-8"))
 BEAT = 60.0 / D["bpm"]; BAR = 4 * BEAT
 SC, _b = {}, 0
 for _k, _n in D["scenes"]:
@@ -35,7 +37,6 @@ if TH:
         for _i, _q in _v.items(): D["look"][_k][int(_i)].update(_q)
     globals().update(TH["ui"]); LINE = np.array(TH["line"], F); lk.LINE, lk.ORG = LINE, np.array(ORG, F)
 now = [0.0]
-ROT = 5.8
 
 L = ctypes.CDLL(os.path.join(HERE, "engine.so"))
 fp = lambda a: a.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
@@ -69,6 +70,8 @@ CUTS = [
     (84, 96, (205, 12, 190, 0, 0, 9, 1110, 1500), (212, 25, 1500, 0, 0, 0, 1110, 1500)),
 ]
 SWEEP = {72: 3, 84: 2}                                            # この拍のカットは緩急をつけて動く
+if EP == "kagawa": X = None
+else: import nakano as X; CUTS, SWEEP = X.CUTS, X.SWEEP          # 2本目からは、場面ごとの絵と文字を題材のファイルに書く
 
 
 def cut_at(t):
@@ -121,7 +124,7 @@ G = {}
 
 def init():
     if G: return
-    z = np.load(os.path.join(HERE, "geo", "takamatsu_city.npz")); G.update({k: z[k] for k in z.files})
+    z = np.load(os.path.join(HERE, "geo", f"{GEO}_city.npz")); G.update({k: z[k] for k in z.files})
     rl.load(G); G["ship"] = sp.Ship()                                     # 建物は PLATEAU、山と等高線は国土地理院のデータに差し替える
     G["Em"] = G["E"].mean(1); G["Er"] = np.hypot(G["Em"][:, 0], G["Em"][:, 1]); G["Eh"] = h01(len(G["E"]), 1)
     n = np.cross(G["T"][:, 1] - G["T"][:, 0], G["T"][:, 2] - G["T"][:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
@@ -158,11 +161,15 @@ def shot(t):
 METAL = os.environ.get("FILM_METAL", os.path.join(HERE, "cache", "metal"))
 
 
+@lru_cache(None)
+def drawn(s): return os.path.isdir(f"{METAL}/{s}") or not os.environ.get("FILM_DRAFT")      # 下描き: まだ描いていない金属は線画のまま出す
+
+
 def steel(t):
     """いま金属の絵（metal.py が描いたもの）を見せているか → (名前, 始まってからの秒, 濃さ)"""
     for p in D["look"].get("metal", []):
         a = t / BEAT - p["beat"]
-        if -1e-6 <= a < p["len"] + p["fade"]: return p["shot"], a * BEAT, 1 - float(ss(a, p["len"], p["len"] + max(p["fade"], .001)))
+        if -1e-6 <= a < p["len"] + p["fade"] and drawn(p["shot"]): return p["shot"], a * BEAT, 1 - float(ss(a, p["len"], p["len"] + max(p["fade"], .001)))
     return None, 0.0, 0.0
 
 
@@ -199,18 +206,18 @@ def hills(img, zb, c, g, col, hot=None):
     b = g * np.exp(-np.maximum(z - c["dist"], 0) / (c["dist"] * 1.1 + 4000)) * ln; b = b if hot is None else b * (1 + hot(np.hypot(P[:, 0], P[:, 1]))); img.reshape(-1, 3)[k] += np.array(col, F) * b[:, None]
 
 
-def front():
+def front(nm="method"):
     """工法の場面で、体育館の手前に重なる建物。面を塗らずに透かして、柱と仮の支えを隠さない（場面を通して同じ建物を選ぶ）"""
-    if "front" not in G:
+    if ("front", nm) not in G:
         o = np.zeros(len(G["cen"]), bool)
-        for t in np.arange(SC["method"][0], SC["method"][1], .25):
-            c = cam(t); q = (rl.R["mid"] - c["eye"]) @ c["M"].T; s = (np.array([0, 0, 8]) - c["eye"]) @ c["M"].T; z = np.maximum(q[:, 2], .1); o |= (q[:, 2] > 0) & (q[:, 2] < s[2]) & (np.abs(q[:, 0] / z - s[0] / s[2]) < 44 / s[2] + rl.R["rad"] / z)
-        G["front"] = o
-    return G["front"]
+        for t in np.arange(SC[nm][0], SC[nm][1], .25):
+            c = cam(t); q = (rl.R["mid"] - c["eye"]) @ c["M"].T; s = (np.array([0, 0, X.MZ if X else 8]) - c["eye"]) @ c["M"].T; z = np.maximum(q[:, 2], .1); o |= (q[:, 2] > 0) & (q[:, 2] < s[2]) & (np.abs(q[:, 0] / z - s[0] / s[2]) < (X.HW if X else 44) / s[2] + rl.R["rad"] / z)
+        G["front", nm] = o
+    return G["front", nm]
 
 
 def city(img, zb, t, c, gain, solid=True):
-    v = rl.seen(c, W, H); kt, ke = v[G["Tb"]], v[G["Eb"]]; fr = front() if scene(t) == "method" else None; kt = kt if fr is None else kt & ~fr[G["Tb"]]; T, E, Eb, w = G["T"][kt], G["E"][ke], G["Eb"][ke], court_a(t)
+    v = rl.seen(c, W, H); kt, ke = v[G["Tb"]], v[G["Eb"]]; sn = scene(t); fr = front(sn) if sn in (X.THRU if X else ("method",)) else None; kt = kt if fr is None else kt & ~fr[G["Tb"]]; T, E, Eb, w = G["T"][kt], G["E"][ke], G["Eb"][ke], court_a(t)
     if w:                                                                 # 波が通った建物は跳ね上がり、元の高さに戻る
         k = rl.crest(rl.since(rl.R["rc"], w, float(np.hypot(*G["court"])))); f = rl.leap(G["cen"][:, 2], k)
         for P, z, i in ((T, rl.R["Tz"][kt], G["Tb"][kt]), (E, rl.R["Ez"][ke], Eb)): m = k[i] > .004; P[m, :, 2] = z[m] * f[i[m]][:, None] + rl.R["z0"][i[m]][:, None]
@@ -310,6 +317,7 @@ T_DEMO = SC["log"][0] + 12 * BEAT
 
 
 def the_ship(img, zb, t, c, nm, lg=1.0):
+    if X: return X.subject(img, zb, t, c, nm, lg)
     s = G["ship"]; cu = cut_at(t); u = t - cu[0] * BEAT
     solid = nm != "method"
     q = view(s.tri.reshape(-1, 3), c).reshape(-1, 3, 3); n = np.cross(s.tri[:, 1] - s.tri[:, 0], s.tri[:, 2] - s.tri[:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
@@ -369,7 +377,7 @@ def render3d(t):
     if img is None: img, gx, gy, gz = ch.ground(t, c, nm); ch.hills(img, zb, c, nm); g = dict(hook=1.0, id=.75, log=.90, split=.55, method=.62, court=1.0, last=1.0)[nm]
     if not TH and nm != "form" and shot(t)[1] < 1: hills(img, zb, c, (.42 if nm in ("split", "method") else .70) * g, (.74, .76, .74), None if not court_a(t) else lambda x: 1.2 * ss(rl.reach(court_a(t)) * float(np.hypot(*G["court"])) - x, 0, 200))
     if nm == "form":
-        grid(img, zb, c, "xy" if cut_at(t)[0] == 24 else "xz", 1.0)
+        X.floor(img, zb, c) if X else grid(img, zb, c, "xy" if cut_at(t)[0] == 24 else "xz", 1.0)
     else:
         if nm == "court": g *= 1 - .25 * float(ss(t - SC["court"][0], .6, 1.6))
         kd, a, lc, ls = lk.state(D["look"]["grains"], BEAT, t); p, al = shot(t); lc, ls = (lc, ls) if p and p.get("wipe") else (lc * (1 - al), ls * (1 - al))
@@ -382,6 +390,8 @@ def render3d(t):
             if p.get("wipe") and al < 1: base = img.copy(); photo(img, c, p, 1.0); ch.wipe(img, base, al)
             else: photo(img, c, p, al)
         if ma > 0: img += (plate(ms, int(round(t * FPS))) - img) * ma
+        if X and kd: X.grains(kd, a, img, zb, c)
+        if X and ma > 0: X.over(img, zb, t, c)
         if kd: lk.grains(kd, a, img, zb if al < 1 else np.full((H, W), 1e9, F), c, proj, lambda p0, p1, col, r, im, z: L.grains(len(p0), fp(ca(p0)), fp(ca(p1)), fp(ca(col)), fp(ca(r)), up(np.zeros(len(p0), np.uint8)), W, H, fp(im), fp(z), ctypes.c_float(1.6)), W, H)
         return img, c, nm
     the_ship(img, zb, t, c, nm)
@@ -531,14 +541,14 @@ def hud(img, t, i, c, nm):
     text(img, P["city"] + " / JP", X0, 368, 26, "m", GREY)
     # 右上の日付: 場面が扱っている時点を指す
     day, du = D["as_of"], 9.0
-    if nm == "id": u0 = t - SC["id"][0] - 2 * BEAT; day, du = ("1964-08-10", u0) if u0 >= 0 else (D["as_of"], 9)
+    if nm == "id": u0 = t - SC["id"][0] - 2 * BEAT; day, du = (D.get("opened", "1964-08-10"), u0) if u0 >= 0 else (D["as_of"], 9)
     if nm == "log":
         e = [q for q in D["log"] if (t - SC["log"][0]) / BEAT >= q["beat"] - .01][-1]; day, du = e["clock"], t - SC["log"][0] - e["beat"] * BEAT
     if nm in ("form", "split", "court") and t - SC[nm][0] < .4: du = t - SC[nm][0]
     text(img, "DATE", X1, 262, 26, "m", GREY, align="r"); text(img, day, X1, 318, 54, "n", WHITE, align="r", u=du, cps=40, seed=1)
     text(img, f"FR {i:06d} / {NF:06d}", X1, 362, 26, "m", GREY, align="r")
     no = [k for k, _ in D["agenda"]]; k = no.index(nm) + 1 if nm in no else 0
-    lab = dict(hook="OVERVIEW", id="IDENTIFY", form="GEOMETRY", log="TIMELINE", split="ISSUE", method="METHOD", court="COURT", last="OPEN QUESTION")[nm]
+    lab = {**dict(hook="OVERVIEW", id="IDENTIFY", form="GEOMETRY", log="TIMELINE", split="ISSUE", method="METHOD", court="COURT", last="OPEN QUESTION"), **D.get("labels", {})}[nm]
     uu = t - SC[nm][0] if t > .5 else 9
     text(img, f"{k:02d}/{len(no):02d} {lab}" if k else lab, X1, 420, 30, "s", ORG, align="r", u=uu, seed=2)
     text(img, f"{D['obj']['lat']:.4f} N {D['obj']['lon']:.4f} E", X1, 458, 26, "m", DIM, align="r")
@@ -563,7 +573,7 @@ def hud(img, t, i, c, nm):
             text(img, f"{q + 1:02d}", cx, cy, 26, "s", cc); text(img, ja, cx + 50, cy, 27, "k", cc)
 
 
-VO = json.load(open(os.path.join(HERE, "dialogue_kagawa.json"), encoding="utf-8")); _e = os.path.join(HERE, "vo_env.json"); ENV = json.load(open(_e)) if os.path.exists(_e) else {}
+VO = json.load(open(os.path.join(HERE, PL["talk"]), encoding="utf-8")); _e = os.path.join(HERE, "vo_env.json"); ENV = json.load(open(_e)) if os.path.exists(_e) else {}
 
 
 def caption(img, t):
@@ -590,7 +600,7 @@ def dim(img, a, b, col=ORG, w=3.5, k=1.0, tick=20):
 
 
 def ship_box(c):
-    v = np.array([(x, y, z) for x in (-37, 37) for y in (-29, 29) for z in (0, 20)], F); p = proj(v, c)
+    v = np.array(X.BOX if X else [(x, y, z) for x in (-37, 37) for y in (-29, 29) for z in (0, 20)], F); p = proj(v, c)
     return p[:, 0].min() - 16, p[:, 1].min() - 16, p[:, 0].max() + 16, p[:, 1].max() + 16
 
 
@@ -619,19 +629,20 @@ def overlay(img, t, i, c, nm):
         if TH and j == 2: ch.compass(img, c, u)
         text(img, d["k"], 62, 612, 50, "j", HEAD if TH else ORG, u=u, cps=30); x = 60
         if d["pre"]: x += text(img, d["pre"], x, 800, 58, "j", WHITE, u=u) + 14
-        v = float(d["num"]) * min(1, e(.02, .7) * 1.0005); w = text(img, f"{v:.1f}" if "." in d["num"] else f"{round(v)}", x, 800, 196, "n", WHITE); w = layout(d["num"], "n", 196, 0.0)[1]
+        v = float(d["num"]) * min(1, e(.02, .7) * 1.0005); show = lambda q: f"{q:.1f}" if "." in d["num"] else f"{round(q):,}"; text(img, show(v), x, 800, 196, "n", WHITE); w = layout(show(float(d["num"])), "n", 196, 0.0)[1]
         text(img, d["unit"], x + w + 26, 800, 84, "s" if d["unit"].isascii() else "j", WHITE, u=u)
-        if j == 0:
+        if X: X.form(img, t, c, j, u, P)
+        elif j == 0:
             dim(img, P(-36.4, 0, 25), P(36.4, 0, 25), k=e(.05, .8)); q0, q1 = P(41, 0, 0), P(41, 0, 19.9); dim(img, q0, q1, SOFT, 2.5, e(.4), 12)
             text(img, "19.9 m", q0[0] + 16, q0[1] + 46, 34, "n", SOFT, align="r", u=u - .5)
             for sx in (-1, 1): q = P(sx * sp.CX, 0, 0); line(img, q, q + np.array([0, 60, 0]), 2, GREY, e(.5))
             dim(img, P(-sp.CX, 0, 0) + np.array([0, 60, 0]), P(sp.CX, 0, 0) + np.array([0, 60, 0]), SOFT, 2.5, e(.6), 12)
             text(img, "SPAN 39.8 m", 540, P(0, 0, 0)[1] + 108, 34, "n", SOFT, align="c", u=u - .7)
-        if j == 1:
+        if j == 1 and not X:
             s = np.linspace(sp.CX / 34.4, 1, 24); s = s[: max(2, int(24 * e(.1, .8)))]; q = proj(sp.hull(s, 0, -1) - np.array([0, 2.2, 1.6]), c)
             for m in range(len(q) - 1): line(img, q[m], q[m + 1], 5, ORG)
             for m in (0, -1): line(img, q[m][:2] - [0, 20], q[m][:2] + [0, 20], 4, ORG)
-        if j == 2:
+        if j == 2 and not X:
             for n, (sx, sy) in enumerate(((-1, -1), (1, -1), (1, 1), (-1, 1))):
                 q = P(sx * (sp.CX + 9.5), sy * (20 if TH else 28), 0); k = u - .08 - n * BEAT * .5
                 if k > 0: text(img, str(n + 1), q[0], q[1] + 26, 72, "n", WHITE, align="c")
@@ -644,6 +655,7 @@ def overlay(img, t, i, c, nm):
             if hot: rect(img, 60, y - 48, 60 + 960 * eo(u / .25), y + 18, HOT, .85); rect(img, 60, y - 48, 66, y + 18, ORG)
             text(img, e["d"], 84, y - 1, 34, "n", (HEAD if TH else ORG) if hot else WHITE, al, u=u + .02, cps=60, seed=n); text(img, e["t"], 284, y, 43, "k", WHITE, al, u=u - .04, cps=48)
         if TH: ch.timeruler(img, t, tx_)
+        if X: X.log(img, t, a, c, P)
     if nm == "split":
         shade(img, 560, 900, .5, 120); d = D["split"]; plates(img, [[d["head"], 0]], 60, 636, 82, a)
         for x, q, col, dl in ((60, d["a"], ICE, 1.4), (556, d["b"], SAND, 3.4)):
@@ -657,6 +669,8 @@ def overlay(img, t, i, c, nm):
         shade(img, 560, 800, .5, 120); d = D["method"]; acc = tuple(ch.pal(nm, "accent")) if TH and ch.pal(nm, "accent") is not None else ORG; plates(img, [[d["head"], 0]], 60, 636, 82, a)
         for r, (k, v) in enumerate(d["rows"]):
             y = 712 + r * 62; u = a - BEAT * (5 + r * 2); w = layout(k, "j", 36, 0)[1]; text(img, k, 62, y, 36, "j", acc, u=u); text(img, v, 262, y, 44, "k", WHITE, u=u - .05)
+        if X: X.method(img, a, c, P)
+    if nm == "method" and not X:
         q = P(*(sp.hull(.72, .60, -1) - np.array([0, .3, 0]))); u = a - BEAT * 1.2
         if u > 0:
             e = np.array([q[0] - 70, 868]); line(img, q, q[:2] + (e - q[:2]) * eo(u / .3), 2.5, acc); text(img, d["rod"], min(e[0] + 20, 1010), 852, 36, "j", acc, align="r", u=u - .15)
@@ -679,10 +693,10 @@ def overlay(img, t, i, c, nm):
         if TH:                                                            # 二つの地点を実際の写真で
             ch.window(img, 60, 950, 250, 176, ["photo_now"], float(ct[0]), float(ct[1]), 85, d["to"], "2021年度 国土地理院", a - 1.9, pb, .2); ch.window(img, 60, 1260, 250, 176, ["photo_now", "photo_now_c"], 0, 0, 85, d["from"], "2021年度 国土地理院", a - .55, P(0, 0, 0), .2)
         u = a - BAR
-        text(img, d["k"], 62, 616, 46, "j", HEAD if TH else ORG, u=u, cps=34); text(img, d["date"], 56, 762, fit(d["date"], "n", 156, 900), "n", WHITE, u=u - .08, cps=26, seed=5); text(img, d["note"], 62, 834, 36, "k", SOFT, u=u - BAR * .9)
+        text(img, d["k"], 62, 616, 46, "j", HEAD if TH else ORG, u=u, cps=34); text(img, d["date"], 56, 762, fit(d["date"], "n", 156, 900), "n", WHITE, u=u - .08, cps=26, seed=5); "unit" in d and text(img, d["unit"], 56 + layout(d["date"], "n", 156, 0)[1] + 24, 762, 84, "j", WHITE, u=u - .3); text(img, d["note"], 62, 834, 36, "k", SOFT, u=u - BAR * .9)
     if nm == "last":
         d = D["last"]; shade(img, 560, 800, .5, 130)
-        plates(img, [[d["a"], 1]], 60, 690, 96, a - .1); text(img, d["q"], 64, 802, 60, "j", WHITE, u=a - 4 * BEAT, cps=26); u = a - 2 * BEAT
+        plates(img, [[d["a"], 1]], 60, 690, fit(d["a"], "j", 96, 890), a - .1); text(img, d["q"], 64, 802, 60, "j", WHITE, u=a - 4 * BEAT, cps=26); u = a - 2 * BEAT
         shade(img, 1390, 2200, .62 * min(1, max(0, u) * 2), 130); text(img, f"SOURCE  AS OF {D['as_of']}", 60, 1398, 25, "n", ORG, u=u)
         for r, tx in enumerate(d["src"]): text(img, tx, 60, 1440 + r * 39, fit(tx, "k", 27, 838), "k", SOFT2, u=u - .1 - r * .08, cps=80)
     p, al = shot(t)
@@ -771,6 +785,7 @@ def events():
 def g_ring(t): return scene(min(t, DUR - .01)) != "form" and shot(t + .3)[1] < .5
 
 
+if X: X.bind(globals())
 if __name__ == "__main__":
     from multiprocessing import Pool
     cmd, out = sys.argv[1], sys.argv[2]
