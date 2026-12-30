@@ -199,8 +199,18 @@ def hills(img, zb, c, g, col, hot=None):
     b = g * np.exp(-np.maximum(z - c["dist"], 0) / (c["dist"] * 1.1 + 4000)) * ln; b = b if hot is None else b * (1 + hot(np.hypot(P[:, 0], P[:, 1]))); img.reshape(-1, 3)[k] += np.array(col, F) * b[:, None]
 
 
+def front():
+    """工法の場面で、体育館の手前に重なる建物。面を塗らずに透かして、柱と仮の支えを隠さない（場面を通して同じ建物を選ぶ）"""
+    if "front" not in G:
+        o = np.zeros(len(G["cen"]), bool)
+        for t in np.arange(SC["method"][0], SC["method"][1], .25):
+            c = cam(t); q = (rl.R["mid"] - c["eye"]) @ c["M"].T; s = (np.array([0, 0, 8]) - c["eye"]) @ c["M"].T; z = np.maximum(q[:, 2], .1); o |= (q[:, 2] > 0) & (q[:, 2] < s[2]) & (np.abs(q[:, 0] / z - s[0] / s[2]) < 44 / s[2] + rl.R["rad"] / z)
+        G["front"] = o
+    return G["front"]
+
+
 def city(img, zb, t, c, gain, solid=True):
-    v = rl.seen(c, W, H); kt, ke = v[G["Tb"]], v[G["Eb"]]; T, E, Eb, w = G["T"][kt], G["E"][ke], G["Eb"][ke], court_a(t)
+    v = rl.seen(c, W, H); kt, ke = v[G["Tb"]], v[G["Eb"]]; fr = front() if scene(t) == "method" else None; kt = kt if fr is None else kt & ~fr[G["Tb"]]; T, E, Eb, w = G["T"][kt], G["E"][ke], G["Eb"][ke], court_a(t)
     if w:                                                                 # 波が通った建物は跳ね上がり、元の高さに戻る
         k = rl.crest(rl.since(rl.R["rc"], w, float(np.hypot(*G["court"])))); f = rl.leap(G["cen"][:, 2], k)
         for P, z, i in ((T, rl.R["Tz"][kt], G["Tb"][kt]), (E, rl.R["Ez"][ke], Eb)): m = k[i] > .004; P[m, :, 2] = z[m] * f[i[m]][:, None] + rl.R["z0"][i[m]][:, None]
@@ -218,7 +228,7 @@ def city(img, zb, t, c, gain, solid=True):
     dz = np.linalg.norm(G["Em"][ke] - c["eye"], axis=1)
     fog = np.exp(-np.maximum(dz - c["dist"], 0) / (c["dist"] * 1.2 + 700))
     px = np.linalg.norm(E[:, 1] - E[:, 0], axis=1) * c["foc"] / np.maximum(dz, 1)
-    b = np.array([.92, .66, .22], F)[G["Ek"][ke]] * fog * np.clip(px / 9, .08, 1) * app * gain
+    b = np.array([.92, .66, .22], F)[G["Ek"][ke]] * fog * np.clip(px / 9, .08, 1) * app * gain * (1 if fr is None else np.where(fr[Eb], .5, 1).astype(F))
     col = (ch.pal(scene(t), "line") * ch.pal(scene(t), "edge") if TH else LINE) * b[:, None]
     # 走査の輪: 拍で体育館から広がり、通った線がオレンジに光る
     for t0, a in HITS:
