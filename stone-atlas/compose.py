@@ -8,7 +8,7 @@ ease = lambda a, b, x: (lambda u: u * u * (3 - 2 * u))(min(max((x - a) / (b - a)
 im = Image.open(I).convert('RGB'); W = im.width; k = W / 1080
 if 4 <= t < 6.5:
     c = Image.new('RGB', (W, round(1920 * k)), (4, 6, 8)); h = round(960 * k); g = max(1, round(3 * k))
-    s = Image.open(A + '/AUS_sat.png').convert('RGB'); z = 1 + .03 * (t - 4)
+    s = Image.open(A + '/AUS_sat.png').convert('RGB'); z = 1 + .048 * (t - 4)
     s = s.resize((round(W * z), round(h * z)), Image.LANCZOS); x = (s.width - W) // 2; s = s.crop((x, 0, x + W, h))
     c.paste(im.resize((W, h)), (0, 0)); c.paste(ImageEnhance.Contrast(s).enhance(1.05), (0, h + g)); im = c
 if t >= 9:

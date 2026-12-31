@@ -183,7 +183,7 @@ elif SHOT == 1:  # raw boulder, colour leaking from the crack
     water(); light((3.4, 2.2, 3.4), (0, 0, .9), 1.5, 2.5, 900, (1, .66, .40), False); light((-3.6, -2.2, 3.2), (0, 0, .8), 1, 3, 520, (.60, .78, 1), False)
     camera((0, -8.2 + .8 * k, 1.35), (0, 0, .98))
 elif SHOT == 2:  # the rind lifts off, opal fills the frame
-    k = ease(1.4, 4.2, t); world((.05, .07, .09), .5)
+    k = ease(.55, 3.75, t); world((.05, .07, .09), .5)
     bpy.ops.mesh.primitive_grid_add(x_subdivisions=220, y_subdivisions=360, size=1); o = bpy.context.object; o.scale = (5, 8, 1)
     bpy.ops.object.transform_apply(scale=True); x = bpy.data.textures.new('x', 'CLOUDS'); x.noise_scale = 1.4; m = o.modifiers.new('d', 'DISPLACE'); m.texture = x; m.strength = .34
     bpy.ops.object.shade_smooth(); M = Mat('opal'); o.data.materials.append(finish(M, M.obj(), 1., .80, 1.0))
@@ -195,7 +195,7 @@ elif SHOT == 2:  # the rind lifts off, opal fills the frame
         ob.location = Vector((c.x, c.y, .30)) + dirv * u * .62 + Vector((0, 0, u * 1.15)); ob.rotation_euler = (r.uniform(-1, 1) * u * 1.1, r.uniform(-1, 1) * u * 1.1, r.uniform(-1, 1) * u * .5)
     light((-4.2, 2.5, 3.6), (0, 0, 0), 1.2, 4, 760, (1, .84, .66), False); light((4, -3, 3), (0, 0, 0), 1, 3, 260, (.55, .78, 1), False)
     camera((0, -1.1 + .5 * k, 7.6 - .8 * k), (0, 0, .2), 50, (7.3, 1.6))
-elif SHOT == 3:  # upper half: a vein whose shape is the real shoreline, mirrored
+elif SHOT == 3:  # upper half: a vein whose shape is the real shoreline, mirrored; pushes in, anchored on the split line
     world((.06, .07, .08), .6); W, H = 2.25, 2.0
     bpy.ops.mesh.primitive_grid_add(x_subdivisions=560, y_subdivisions=500, size=1); o = bpy.context.object; o.scale = (W, H, 1); bpy.ops.object.transform_apply(scale=True)
     img = bpy.data.images.load(A + '/AUS_mask.png'); img.colorspace_settings.name = 'Non-Color'; o.scale = (1, -1, 1)
@@ -205,7 +205,7 @@ elif SHOT == 3:  # upper half: a vein whose shape is the real shoreline, mirrore
     bpy.ops.object.shade_smooth(); M = Mat('vein'); im = M.nd('ShaderNodeTexImage', {0: M.nd('ShaderNodeTexCoord').outputs['UV']}); im.image = img; im.extension = 'EXTEND'
     o.data.materials.append(finish(M, M.obj(), M.step(im.outputs[0], .35, .65), 2.0, 1.0, .10))
     light((-2.6, 1.6, 1.5), (0, 0, 0), .6, 2, 300, (1, .76, .55), False); light((2, -2, 2.5), (0, 0, 0), 1, 2, 130, (1, .85, .7), False)
-    c = bpy.data.cameras.new('c'); c.type = 'ORTHO'; c.ortho_scale = 2.16; k = bpy.data.objects.new('c', c); k.location = (.03 * (t - 5.25), 0, 5); S.collection.objects.link(k); S.camera = k
+    c = bpy.data.cameras.new('c'); c.type = 'ORTHO'; zoom = 1 + .048 * (t - 4); c.ortho_scale = 2.23 / zoom; k = bpy.data.objects.new('c', c); k.location = (0, (2.23 / zoom - 2.23) * 4 / 9, 5); S.collection.objects.link(k); S.camera = k
 else:
     g = outline(); H = g.bounds[3] - g.bounds[1]; z = 1.5; world((.05, .08, .11), .55); dim = 1.
     back = lambda k=1.: light((2.6, 3.4, 3.4), (0, 0, z), 2, 3, 560 * k, (1, .60, .32), False)
@@ -221,13 +221,13 @@ else:
             c = p.centroid; q = transform(lambda a, b: ([v - c.x for v in a], [v - c.y for v in b]), p).buffer(-.010); q = [x for x in geoms(q) if x.geom_type == 'Polygon' and x.area > .002]
             if not q: continue
             ob = slab(q, .21, .015, outer); ob.parent = piv; u = max(0, fall - r.uniform(0, .28)); dv = Vector((c.x, c.y)).normalized()
-            ob.location = (c.x + dv.x * u * 1.5, c.y + dv.y * u * 1.1 - 2.2 * u * u, -u * r.uniform(.7, 1.7)); ob.rotation_euler = [r.uniform(-1, 1) * u * 1.7 for _ in range(3)]
-        cu = bpy.data.curves.new('gold', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = .013; cu.bevel_resolution = 1
+            ob.location = (c.x + dv.x * u * 1.5, c.y + dv.y * u * 1.1 - 3.6 * u * u, -u * r.uniform(.7, 1.7)); ob.rotation_euler = [r.uniform(-1, 1) * u * 1.7 for _ in range(3)]
+        cu = bpy.data.curves.new('gold', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = .013 * (1 - ease(8.35, 8.95, t)); cu.bevel_resolution = 1
         for p in geoms(g):
             c = list(p.exterior.coords); c = c[:max(2, int(len(c) * tr))]; sp = cu.splines.new('POLY'); sp.points.add(len(c) - 1)
             for q, (x, y) in zip(sp.points, c): q.co = (x, y, .268, 1)
         cu.materials.append(glow_mat((1, .34, .035), 3.6)); o = bpy.data.objects.new('gold', cu); S.collection.objects.link(o); upright(o, z)
-        back(); cam = (0, -8.9, 1.9)
+        back(); m = ease(7.6, 8.95, t); cam = (0, -8.9 + .3 * m, 1.9 - .15 * m); key = 640 - 240 * m; aim = 1.72 - .10 * m  # settles into the next shot
     else:
         close = ease(11., 12., t); z = 1.5 + .03 * math.sin((t - 9) * 1.6); dim = 1 - .86 * close
         M = Mat('country'); co = M.obj(); mask = face_mask(M)
@@ -235,9 +235,9 @@ else:
             w = M.v('ADD', co, M.sc(M.v('SUBTRACT', M.noise(co, 2.2, 7.).outputs['Color'], (.5, .5, .5)), .5))
             e = M.vor(w, 1.5, 'DISTANCE_TO_EDGE').outputs[0]; keep = .42 * (1 - close) ** 1.6 + .012
             mask = M.f('MULTIPLY', mask, M.f('SUBTRACT', 1., M.step(e, keep, keep + .02)))
-        upright(slab(geoms(g), .24, .02, finish(M, co, mask, 1.7, 1.45 + .5 * close, .09, 1.65)), z); back(dim); cam = (0, -8.6 - .25 * ease(9, 11, t), 1.75)
+        upright(slab(geoms(g), .24, .02, finish(M, co, mask, 1.7, 1.45 + .5 * close, .09, 1.65)), z); back(dim); key, aim = 400, 1.62; cam = (0, -8.6 - .25 * ease(9, 11, t), 1.75)
         if close > 0: S.world.node_tree.nodes['Background'].inputs[1].default_value = .55 * (.25 + .75 * dim)
-    water(); light((3.4, -3.4, 5.2), (0, 0, z), 1.4, 1.4, (640 if SHOT == 4 else 400) * dim, (1, .86, .70), False)
+    water(); light((3.4, -3.4, 5.2), (0, 0, z), 1.4, 1.4, key * dim, (1, .86, .70), False)
     sw = -5.9 + 3.6 * ease(8.6, 11.2, t); light((sw, -4.7, z + .3), (0, 0, z), .8, 9, 26 * dim, (.80, .90, 1), True, .55); light((-4.5, -1.5, 2.4), (0, 0, z), .8, 4, 120 * dim, (.6, .8, 1), False)
-    camera(cam, (0, 0, 1.62 if SHOT > 4 else 1.72))
+    camera(cam, (0, 0, aim))
 R.filepath = OUT; bpy.ops.render.render(write_still=True)
