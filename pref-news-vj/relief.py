@@ -38,11 +38,11 @@ def load(G):
     """街のデータを G に入れる"""
     b = np.load(f"{HERE}/geo/{GEO}_bldg.npz"); z = np.load(f"{HERE}/geo/{GEO}_terrain.npz"); R["half"], R["res"] = float(z["half"]), float(z["res"]); R["hb"] = [z["h"].astype(F) / 10]
     for _ in range(3): a = R["hb"][-1]; a = a[: a.shape[0] // 2 * 2, : a.shape[1] // 2 * 2]; R["hb"].append((a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) / 4)
-    cen = b["cen"]; g = height(cen[:, 0], cen[:, 1]); up = np.where(g > LOW, g - BASE, 0).astype(F); E, T, Eb, Tb = b["E"].copy(), b["T"].copy(), b["Eb"], b["Tb"]; R.update(z0=up, Ez=E[..., 2].copy(), Tz=T[..., 2].copy()); E[..., 2] += up[Eb][:, None]; T[..., 2] += up[Tb][:, None]
+    cen = b["cen"]; g = height(cen[:, 0], cen[:, 1]); up = np.where(g > LOW, g - BASE, 0).astype(F); up[b["abs"] if "abs" in b.files else []] = 0; G.update({k: b[k] for k in ("bk", "win", "wn", "wb") if k in b.files}); E, T, Eb, Tb = b["E"].copy(), b["T"].copy(), b["Eb"], b["Tb"]; R.update(z0=up, Ez=E[..., 2].copy(), Tz=T[..., 2].copy()); E[..., 2] += up[Eb][:, None]; T[..., 2] += up[Tb][:, None]
     G.update(E=E, Ek=b["Ek"], Eb=Eb, T=T, Tb=Tb, cen=cen); r = np.zeros(len(cen), F); np.maximum.at(r, Tb, np.linalg.norm(T[..., :2] - cen[Tb][:, None, :2], axis=2).max(1)); R["rad"] = np.hypot(r, cen[:, 2] / 2 + 1); R["mid"] = np.c_[cen[:, :2], up + cen[:, 2] / 2].astype(F); R["rc"] = np.hypot(cen[:, 0], cen[:, 1])
     P = []                                                                # 山の面: 近くは48m、遠くは96mの網
-    for st, lo, hi in ((3, 0, 6200), (6, 6200, 1e9)):
-        h = R["hb"][0][::st, ::st]; m = h.shape[0]; g = -R["half"] + (np.arange(m) * st + .5) * R["res"]; X, Y = np.meshgrid(g, -g); V = np.stack([X, Y, h - BASE], -1).astype(F); a, c, d, e = V[:-1, :-1], V[1:, :-1], V[1:, 1:], V[:-1, 1:]; r = np.maximum(np.abs(a[..., 0]), np.abs(a[..., 1])); k = (np.stack([a, c, d, e])[..., 2].max(0) > LOW - BASE) & (r >= lo) & (r < hi); P += [np.stack([a, c, d], -2)[k], np.stack([a, d, e], -2)[k]]
+    for st, lo, hi in PL.get("mesh", ((3, 0, 6200), (6, 6200, 1e9))):
+        n = R["hb"][0].shape[0]; o = max(0, int((R["half"] - hi) / R["res"]) - st); o -= o % st; h = R["hb"][0][o:n - o:st, o:n - o:st]; m = h.shape[0]; g = -R["half"] + (np.arange(m) * st + o + .5) * R["res"]; X, Y = np.meshgrid(g, -g); V = np.stack([X, Y, h - BASE], -1).astype(F); a, c, d, e = V[:-1, :-1], V[1:, :-1], V[1:, 1:], V[:-1, 1:]; r = np.maximum(np.abs(a[..., 0]), np.abs(a[..., 1])); k = (np.stack([a, c, d, e])[..., 2].max(0) > LOW - BASE) & (r >= lo) & (r < hi); P += [np.stack([a, c, d], -2)[k], np.stack([a, d, e], -2)[k]]
     R["hill"] = np.concatenate(P); R["hc"] = R["hill"].mean(1); R["cs"], R["cl"] = np.concatenate([z["cs"], np.zeros(z["cs"].shape[:2] + (1,), F) + .05], -1).astype(F), z["cl"]
 
 

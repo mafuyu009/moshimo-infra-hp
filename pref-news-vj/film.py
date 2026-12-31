@@ -16,7 +16,8 @@ import looks as lk
 import relief as rl
 from place import EP, P as PL, ROT, GEO
 if EP == "kagawa": import ship as sp
-else: import sunplaza as sp
+elif EP == "nakano": import sunplaza as sp
+else: import hashima30 as sp
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H, FPS = 1080, 1920, 30
@@ -71,7 +72,7 @@ CUTS = [
 ]
 SWEEP = {72: 3, 84: 2}                                            # この拍のカットは緩急をつけて動く
 if EP == "kagawa": X = None
-else: import nakano as X; CUTS, SWEEP = X.CUTS, X.SWEEP          # 2本目からは、場面ごとの絵と文字を題材のファイルに書く
+else: import importlib; X = importlib.import_module(EP); CUTS, SWEEP = X.CUTS, X.SWEEP          # 2本目からは、場面ごとの絵と文字を題材のファイルに書く
 
 
 def cut_at(t):
@@ -128,19 +129,19 @@ def init():
     rl.load(G); G["ship"] = sp.Ship()                                     # 建物は PLATEAU、山と等高線は国土地理院のデータに差し替える
     G["Em"] = G["E"].mean(1); G["Er"] = np.hypot(G["Em"][:, 0], G["Em"][:, 1]); G["Eh"] = h01(len(G["E"]), 1)
     n = np.cross(G["T"][:, 1] - G["T"][:, 0], G["T"][:, 2] - G["T"][:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
-    G["Tn"] = n; G["near"] = int((np.hypot(*G["cen"][:, :2].T) < 300).sum())
+    G["Tn"] = n; G["near"] = int((np.hypot(*G["cen"][:, :2].T) < 300).sum()) if "near" not in D else D["near"].format(int((G["bk"] == 0).sum()))
     # 車の点の経路を1本の長い線につなぐ
     p, o, acc, base = [], 0, [], 0.0; paths = []
     for k in G["trn"]:
         q = G["tr"][o:o + k]; o += k; s = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]
         paths.append((base, s[-1])); acc.append(s + base); p.append(q); base += s[-1] + 1.0
-    G["ps"], G["pp"] = np.concatenate(acc), np.concatenate(p)
+    if p: G["ps"], G["pp"] = np.concatenate(acc), np.concatenate(p)
     if TH: ch.bind(globals()); ch.init()
     G["ph"] = D["look"]["photos"]; lk.init(G, sp, G["ph"][0]["steps"][0]["src"])
     r = np.random.default_rng(9); a, le, s0, v = [], [], [], []
     for b0, ln in paths:
         m = max(1, int(ln / 26)); a.append(np.full(m, b0)); le.append(np.full(m, ln)); s0.append(r.random(m) * ln); v.append(r.choice([-1, 1], m) * r.uniform(8, 15, m))
-    G["ca"], G["cl"], G["cs"], G["cv"] = map(np.concatenate, (a, le, s0, v))
+    if a: G["ca"], G["cl"], G["cs"], G["cv"] = map(np.concatenate, (a, le, s0, v))
 
 
 HITS = [(c[0] * BEAT, 1.0) for c in CUTS] + [(b * BEAT, .55) for b in range(0, 96, 4) if b not in [c[0] for c in CUTS]]
@@ -182,7 +183,7 @@ def plate(shot_, i):
 def photo(img, c, p, al):
     """街と体育館の形に写真を貼る。壁は面の向きで暗くする"""
     zb, sh = np.full((H, W), 1e9, F), np.ones((H, W, 3), F)
-    for T, n in ((G["T"], G["Tn"]), (G["ship"].tri, None)):
+    for T, n in ((G["T"], G["Tn"]), (G["ship"].tri, None)) + (((rl.R["hill"], None),) if PL.get("isle") else ()):
         if n is None: n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); n = n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-9)
         q = view(T.reshape(-1, 3), c).reshape(-1, 3, 3); ok = (q[..., 2] > 2).all(1); s = .42 + .72 * np.abs(n[ok] @ np.array([.30, .52, .80], F)) ** 1.0
         v = ca(scr(q[ok], c).reshape(-1, 9)); L.raster(len(v), fp(v), fp(ca(np.repeat(s[:, None], 3, 1))), W, H, fp(sh), fp(zb))
@@ -196,13 +197,13 @@ def court_a(t):
 
 def hills(img, zb, c, g, col, hot=None):
     """山: 黒い面に、標高から画素ごとに求めた等高線（10mごと。50mごとを明るく）"""
-    q = view(rl.R["hc"], c); m = (q[:, 2] > 30) & (np.abs(q[:, 0]) * c["foc"] < (W * .56 + 90) * np.maximum(q[:, 2], 1)) & (np.abs(q[:, 1] * c["foc"] / np.maximum(q[:, 2], 1) - (c["cy"] - H / 2)) < H * .56 + 90)
+    q = view(rl.R["hc"], c); m = (q[:, 2] > PL.get("hill_near", 30)) & (np.abs(q[:, 0]) * c["foc"] < (W * .56 + 90) * np.maximum(q[:, 2], 1)) & (np.abs(q[:, 1] * c["foc"] / np.maximum(q[:, 2], 1) - (c["cy"] - H / 2)) < H * .56 + 90)
     if not m.any(): return
     v = ca(scr(view(rl.R["hill"][m].reshape(-1, 3), c), c).reshape(-1, 9)); L.raster(len(v), fp(v), fp(ca(np.tile(np.array([.017, .020, .026], F), (len(v), 1)))), W, H, fp(img), fp(zb)); k = np.flatnonzero(zb.ravel() < 1e8)
     if not len(k): return
     z = zb.ravel()[k]; P = c["eye"] + (((k % W + .5 - W / 2) / c["foc"])[:, None] * c["M"][0] + ((c["cy"] - k // W - .5) / c["foc"])[:, None] * c["M"][1] + c["M"][2]) * z[:, None]
     h = rl.height(P[:, 0], P[:, 1], c["dist"] / c["foc"]).astype(F); a = np.full(W * H, np.nan, F); a[k] = h; gy, gx = np.gradient(a.reshape(H, W)); gr = np.nan_to_num(np.hypot(gx, gy).ravel()[k], nan=1e3) + 1e-4; ln = np.zeros(len(k), F)
-    for S, wd, al in ((10.0, .10, .42), (50.0, .55, 1.0)): n = np.round(h / S); ln = np.maximum(ln, np.clip(wd + 1 - np.abs(h - n * S) / gr, 0, 1) * al * ss(S / gr, 2.4, 6.0) * (n > 0))
+    for S, wd, al in PL.get("contour", ((10.0, .10, .42), (50.0, .55, 1.0))): n = np.round(h / S); ln = np.maximum(ln, np.clip(wd + 1 - np.abs(h - n * S) / gr, 0, 1) * al * ss(S / gr, 2.4, 6.0) * (n > 0))
     b = g * np.exp(-np.maximum(z - c["dist"], 0) / (c["dist"] * 1.1 + 4000)) * ln; b = b if hot is None else b * (1 + hot(np.hypot(P[:, 0], P[:, 1]))); img.reshape(-1, 3)[k] += np.array(col, F) * b[:, None]
 
 
@@ -284,10 +285,12 @@ def ground(img, zb, t, c, g):
     flat(img, zb, G["minor"], (.60, .62, .66), .30 * g, 1.0, c); flat(img, zb, G["road"], (.66, .74, .84), .78 * g, 1.3, c)
     flat(img, zb, G["rail"], ORG, .60 * g, 1.6, c)
     relief_lines(img, zb, c, g)
+    if hasattr(X, "sea"): X.sea(img, zb, t, c, g)
     cars(img, zb, t, c, g)
 
 
 def cars(img, zb, t, c, g):
+    if "cs" not in G: return
     s = np.mod(G["cs"] + G["cv"] * t, G["cl"]) + G["ca"]                    # 車の光（演出）
     P = np.stack([np.interp(s, G["ps"], G["pp"][:, 0]), np.interp(s, G["ps"], G["pp"][:, 1]), np.full(len(s), 1.0)], 1).astype(F)
     p = proj(P, c); z = np.maximum(p[:, 2], 1)
@@ -386,7 +389,7 @@ def render3d(t):
         kd, a, lc, ls = lk.state(D["look"]["grains"], BEAT, t); p, al = shot(t); lc, ls = (lc, ls) if p and p.get("wipe") else (lc * (1 - al), ls * (1 - al))
         if al < 1:
             fc = city(img, zb, t, c, g * lc); ground(img, zb, t, c, g * lc)
-            if court_a(t): turn(img, zb, t, c, fc)
+            if court_a(t): (X.turn if hasattr(X, "turn") else lambda *a: turn(*a, fc))(img, zb, t, c)
             if TH: ch.names(img, gx, gy, gz, c, cut_at(t)[0], .85)
             the_ship(img, zb, t, c, nm, ls)
         if al > 0:
@@ -550,7 +553,7 @@ def hud(img, t, i, c, nm):
     text(img, f"{k:02d}/{len(no):02d} {lab}" if k else lab, X1, 320, 30, "s", ORG, align="r", u=uu, seed=2)
     text(img, f"{D['obj']['lat']:.4f} N {D['obj']['lon']:.4f} E", X1, 368, 26, "m", DIM, align="r")
     text(img, f"HDG {c['hdg']:05.1f}", X1, 404, 26, "m", DIM, align="r")
-    if nm in ("hook", "last", "court"): text(img, f"BLDG {G['near']} IN 300 M", X1, 440, 26, "m", DIM, align="r")
+    if nm in ("hook", "last", "court"): text(img, f"BLDG {G['near']} IN 300 M" if "near" not in D else G["near"], X1, 440, 26, "m", DIM, align="r")
     # 左の高度計: 仮想カメラの高さ
     if nm in ("hook", "id", "log", "last"):
         top = 1000 if c["alt"] > 330 else 200 if c["alt"] < 130 else 400; y0, y1 = 1380, 1070
@@ -611,7 +614,7 @@ def overlay(img, t, i, c, nm):
         x0, y0, x1, y1 = ship_box(c); e = eo((a % BAR) / .35); g = 60 * (1 - e) if t > .3 else 0
         bracket(img, x0 - g, y0 - g, x1 + g, y1 + g, ORG, 1.0, w=4 if TH else 3)
         if TH: rect(img, x1 + 10, y0 - 6, x1 + 152, y0 + 26, ORG)
-        text(img, "SUBJECT", x1 + (18 if TH else 12), y0 + 18, 24, "s", INK if TH else ORG)
+        w = layout("SUBJECT", "s", 24, 0)[1]; r = x1 + 12 + w <= 1018 or EP != "hashima"; text(img, "SUBJECT", x1 + (18 if TH else 12) if r else x1, y0 + 18 if r else y0 - 12, 24, "s", INK if TH else ORG, align="l" if r else "r")
     if nm == "id": a -= 2 * BEAT
     if nm == "id" and a > 0:
         d = D["id"]; shade(img, 560, 900, .42, 130)
@@ -676,17 +679,17 @@ def overlay(img, t, i, c, nm):
             e = np.array([q[0] - 40, 1352]); line(img, q, q[:2] + (e - q[:2]) * eo(u / .3), 2.5, ICE); text(img, d["sup"], 900, 1386, 34, "j", ICE, align="r", u=u - .15)
     if nm == "court":
         shade(img, 560, 800, .45, 140); d = D["court"]; ct = G["court"]; A, B = np.array([0, 0, 0], F), np.array([ct[0], ct[1], 0], F)
-        k = min(1.0, rl.reach(a)); S = A + (B - A) * np.linspace(0, k, 30)[:, None]; q = proj(S, c)
+        k = min(1.0, rl.reach(a)); S = A + (B - A) * np.linspace(0, k, 30)[:, None]; S = X.arc(S, np.linspace(0, k, 30)) if hasattr(X, "arc") else S; q = proj(S, c)
         for m in range(len(q) - 1):
             if m % 2 == 0:
                 if TH: line(img, q[m], q[m + 1], 10, INK, .75)
                 line(img, q[m], q[m + 1], 5 if TH else 4, ORG)
-        pa, pb = P(0, 0, 20), P(ct[0], ct[1], 0)
+        pa, pb = P(0, 0, 20), P(ct[0], ct[1], 0) if not hasattr(X, "arc") else q[-1]
         if not TH: rect(img, pa[0] + 24, pa[1] + 4, pa[0] + 34 + layout(d["from"], "j", 38, 0)[1] + 12, pa[1] + 54, INK, .72 * float(ss(a, 1.75, 2.1)))      # 明るい金属の上でも読めるように
         text(img, d["from"], pa[0] + 34, pa[1] + 40, 38, "j", WHITE, u=a - .5)
         if k > .98:
             u = a - 1.75; r = 16 + 40 * (1 - eo(u / .4)); bracket(img, pb[0] - r, pb[1] - r, pb[0] + r, pb[1] + r, ORG, 1, 12, 3); text(img, d["to"], pb[0] + 34, pb[1] + 12, 38, "j", WHITE, u=u)
-            m = q[len(q) // 2]; rect(img, m[0] + 14, m[1] - 32, m[0] + 176, m[1] + 12, INK, .72 * min(1, max(0, u) * 4)); text(img, f"{math.hypot(*ct) / 1000:.2f} km", m[0] + 24, m[1], 30, "n", ORG, u=u - .1)
+            m = q[len(q) // 2]; rect(img, m[0] + 14, m[1] - 32, m[0] + 176, m[1] + 12, INK, .72 * min(1, max(0, u) * 4)); text(img, f"{math.hypot(*ct) / 1000:.2f} km" if math.hypot(*ct) > 500 else f"{math.hypot(*ct):.0f} m", m[0] + 24, m[1], 30, "n", ORG, u=u - .1)
         if TH:                                                            # 二つの地点を実際の写真で
             ch.window(img, 60, 950, 250, 176, ["photo_now"], float(ct[0]), float(ct[1]), 85, d["to"], "2021年度 国土地理院", a - 1.9, pb, .2); ch.window(img, 60, 1260, 250, 176, ["photo_now", "photo_now_c"], 0, 0, 85, d["from"], "2021年度 国土地理院", a - .55, P(0, 0, 0), .2)
         u = a - BAR

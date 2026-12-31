@@ -9,7 +9,7 @@ from place import PHOTO, P as _P
 
 HERE = os.path.dirname(os.path.abspath(__file__)); F = np.float32
 LINE, ORG = np.array([.80, .785, .73], F), np.array([1.0, .43, .19], F)
-N_CITY, N_SHIP, R_CITY = 230000, 60000, 1150.0
+N_CITY, N_SHIP, R_CITY = _P.get("n_city", 230000), 60000, 1150.0
 PH, Q = {}, {}
 LOOSE = _P["loose"]
 
@@ -65,7 +65,7 @@ def drape(names, zb, shade, c, W, H, gain=1.0):
 def init(G, sp, photos):
     r = np.random.default_rng(21); E = G["E"]; ln = np.linalg.norm(E[:, 1] - E[:, 0], axis=1); w = ln * np.exp(-G["Er"] / 520) * (G["Er"] < R_CITY) * np.array([1.0, .9, .5])[G["Ek"]]
     k = r.choice(len(E), N_CITY, p=w / w.sum()); u = r.random((N_CITY, 1)).astype(F); T = E[k, 0] + (E[k, 1] - E[k, 0]) * u; h = r.random((N_CITY, 3)).astype(F)
-    s = G["ship"]; m = np.isin(s.kind, (sp.EDGE, sp.HULL, sp.ROOF, sp.DETAIL, sp.COLUMN, sp.SOFFIT, sp.GLASS)); S = s.seg[m]; w = np.linalg.norm(S[:, 1] - S[:, 0], axis=1) * (.25 + s.bri[m]); j = r.choice(len(S), N_SHIP, p=w / w.sum())
+    s = G["ship"]; m = np.isin(s.kind, (sp.EDGE, sp.HULL, sp.ROOF, sp.DETAIL, sp.COLUMN, sp.SOFFIT, sp.GLASS)) & (getattr(s, "grp", np.zeros(len(s.kind))) <= 0); S = s.seg[m]; w = np.linalg.norm(S[:, 1] - S[:, 0], axis=1) * (.25 + s.bri[m]); j = r.choice(len(S), N_SHIP, p=w / w.sum())
     TS = S[j, 0] + (S[j, 1] - S[j, 0]) * r.random((N_SHIP, 1)).astype(F); hs = r.random((N_SHIP, 3)).astype(F)
     for nm, P, hh in (("c", T, h), ("s", TS, hs)):
         rr = np.hypot(P[:, 0], P[:, 1]); Q[nm] = dict(T=P.astype(F), h=hh, r=rr.astype(F), o=np.stack([P[:, 0] / (rr + 6), P[:, 1] / (rr + 6), 0 * rr], 1).astype(F), J=np.c_[r.normal(0, 4.5, (len(P), 2)), np.zeros(len(P))].astype(F), pc=sample(photos, P[:, 0], P[:, 1], 1.0) * 1.25)
