@@ -50,7 +50,7 @@ def s_bath(P, t):
         act(cv, Face(S, i, "toast"), POSE["T"]["bath"], "T", t, P.img("bath", i)[1], .62); B = Face(S, i, "butter", m); act(cv, B, POSE["B"]["bath"], "B", t)
         q = B.surf([(-1.25, 1.45), (1.05, 1.35), (1.15, 2.25), (-1.15, 2.4)]); cv.drawPath(path(q, True), ink(PAPER, 0, True)); cv.drawPath(path(q, True), ink(INK, B.lw)); cv.drawPath(path(B.surf([(-1.2, 1.88), (1.1, 1.82)])), ink(INK, B.lw * .8))      # 頭の手ぬぐい
         for k in range(3):                                            # 湯気
-            u = (t * .45 + k / 3) % 1; x, y = B.loc((-.30 + .30 * k, -.2, .30)); a = math.sin(math.pi * u); cv.drawPath(path(smooth([(x + 16 * math.sin(3 * s + 5 * u + k), y - 60 - 150 * u - 100 * s) for s in np.linspace(0, 1, 7)])), ink(WHITE, 9, a=.55 * a))
+            u = (t * .45 + k / 3) % 1; x, y = B.loc((-.30 + .30 * k, -.2, .30)); a = math.sin(math.pi * u); cv.drawPath(path(smooth([(x + 16 * math.sin(3 * s + 5 * u + k), y - 50 - 70 * u - 80 * s) for s in np.linspace(0, 1, 7)])), ink(WHITE, 9, a=.55 * a))
     def screen(cv): write(cv, "30秒前。", 100, 400, 150, t, 2.72, dt=.06)
     return "bath", i, 1.02 + .10 * ss((t - 2.6) / 5.6), (560, 1010), world, screen
 

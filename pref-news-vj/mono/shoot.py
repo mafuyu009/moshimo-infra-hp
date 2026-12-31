@@ -245,7 +245,7 @@ def room_step(e, i): [setattr(c, "hide_render", i > 0) for c in e.children]
 
 
 SHOTS = dict(
-    bath=dict(kit=Kitchen, build=bath, step=bath_step, n=26, border=(.10, .27, .92, .80)), edge=dict(kit=Kitchen, build=edge, step=edge_step, n=len(EDGE), border=(.05, .25, .95, .95)), fall=dict(kit=Kitchen, build=fall, step=fall_step, n=20, border=(.10, .22, .95, .86)), splat=dict(kit=Kitchen, build=splat, step=None, n=1), pile=dict(kit=Kitchen, build=pile, step=pile_step, n=13, border=(.03, .33, .97, .80)),
+    bath=dict(kit=Kitchen, build=bath, step=bath_step, n=26, border=(.10, .27, .92, .80)), edge=dict(kit=Kitchen, build=edge, step=edge_step, n=len(EDGE), border=(.05, .25, .95, .95)), fall=dict(kit=Kitchen, build=fall, step=fall_step, n=20, border=(.10, .22, .95, .86)), splat=dict(kit=Kitchen, build=splat, step=None, n=1), pile=dict(kit=Kitchen, build=pile, step=pile_step, n=13, border=(0., .27, 1., .80)),
     room1=dict(kit=Kitchen, build=lambda K: strobe(K), step=None, n=1), tall=dict(kit=Kitchen, build=tall, step=None, n=1, res=(1080, TALLPX)), spin=dict(kit=Kitchen, build=spin, step=spin_step, n=36, res=(480, 480), alpha=True),
     glass=dict(kit=Night, build=glass1, step=glass_step, n=sh.MELT, border=(.16, .28, .84, .80), clear=True), close=dict(kit=Night, build=close, step=None, n=1, clear=True), night=dict(kit=Night, build=room2, step=room_step, n=2, clear=True))
 def strobe(K): room(K); table(K, TZ, 6.2, 5.); jam(K, (1.35, .62, TZ), 6); daylight(); return dict(eye=(.0, -21, 5.3), aim=(0, 0, 4.25), lens=70, f=2.6, foc=(0, -.4, 4), X=None)
