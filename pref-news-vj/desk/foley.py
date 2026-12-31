@@ -188,7 +188,7 @@ def mumble():
             vo.add(y * np.minimum(1, t / .012) * np.clip((d - t) / .03, 0, 1), a + i * q, g, pan)
 
 
-def master(x, lufs=-15.0):
+def master(x, lufs=-15.0, N=N):
     """聞こえる大きさを揃え、飛び出しを丸める"""
     x = np.stack([flt(x[:, c], 32, "high") for c in (0, 1)], 1)[:N]; k = np.stack([flt(flt(x[:, c], 1500, "high", 1) * .6 + x[:, c], 60, "high") for c in (0, 1)], 1); s = int(.4 * SR); p = np.array([(k[i:i + s] ** 2).mean(0).sum() for i in range(0, N - s, s // 4)]); L = -.691 + 10 * np.log10(p + 1e-12); L = L[L > -60]; L = L[L > 10 * np.log10(np.mean(10 ** (L / 10))) - 10]; x = x * 10 ** ((lufs - 10 * np.log10(np.mean(10 ** (L / 10)))) / 20); e = np.abs(x).max(1); w = int(.004 * SR);
     from scipy.ndimage import maximum_filter1d, uniform_filter1d

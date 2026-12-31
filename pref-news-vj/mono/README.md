@@ -1,0 +1,58 @@
+# ものがたり2本 — 手描きの顔がつく、机の上の科学
+
+`../desk/`（中野サンプラザの別演出）と同じ見せ方で、「もしも」シリーズとは別の題材を2本。
+実写のような静物に、手描きの線で顔と棒の腕をのせる。物とカメラはほぼ止めて、ポーズだけをパッと切り替える。
+
+| | 題名 | 尺 | 世界 |
+|---|---|---|---|
+| `toast.py` | なぜ、いつもバターの面から落ちる？ | 39.0秒 | 朝の台所のどたばた。トースト・バター・ジャム・いす・ねこの手 |
+| `ice.py` | この氷が、とけたら水は、あふれる？ | 41.4秒 | 夜の机の静かなクイズ。氷・グラス・手紙 |
+
+どちらも 1080×1920・30fps。最後のコマが最初の問いへ戻る形にしてある（ジャムも落ちる／また凍らせる）。
+
+## 作り方
+
+```
+pip install bpy==5.2.6 skia-python numpy scipy pillow OpenEXR      # bpy は Python 3.13
+export EP=nakano                                                    # ../desk の道具が使う設定（中身には関係しない）
+
+# 1. 絵（Blender Cycles・CPU）。SHOT[:a-b]。--keep で続きから
+python shoot.py PLATES fall:0 --size 1.0 --spp 30 --thr .06         # 0番のコマは画面全体
+python shoot.py PLATES fall:1-19 --size .85 --spp 16 --thr .08      # 以降は動く範囲だけ
+#   トースト: fall(20) bath(26) edge(12) room1 splat pile(13) tall spin(36)
+#   氷:       glass(27) close night(2)   … --spp 48 / 24
+
+# 2. 現像 → 確認 → 書き出し
+python toast.py bake PLATES
+python toast.py sheet PLATES 一覧.jpg 1.0 5.4 10.5 17.9
+python toast.py render PLATES v.mp4 [--from 秒 --to 秒]             # 分けて並べて書き出せる
+python toast.py cover PLATES cover.jpg
+
+# 3. 音（全部、計算で合成。サンプル素材なし）
+python snd.py toast PLATES OUT                                       # mix / mix_na（声なし）/ sfx（効果音だけ）
+```
+
+- `shapes.py` 形の式（食パン・溶けるバター・氷）。氷は、体積の約8.3%がいつも水の上に出る高さを計算して浮かべている
+- `shoot.py` 材質・部屋・カメラ・動き　`play.py` 2本に共通の土台（現像・顔・字幕・書き出し）
+- 台詞・ポーズ・文字の時刻は `toast.py` / `ice.py` の表だけで決まる。音もそこから拾う
+
+## 事実と出典
+
+**トースト**
+- 腰の高さの皿からすべり落とす実験で、9,821回中6,101回（62%）がバターの面から着地。
+  R. A. J. Matthews, "Testing Murphy's Law: Urban Myths as a Source of School Science Projects", *School Science Review* 83(302), 2001
+- 食卓の高さ（約75cm）では回転が足りず、バターの面が下になりやすい。避けるには高さ約3mが要るという計算。
+  R. A. J. Matthews, "Tumbling toast, Murphy's Law and the fundamental constants", *European Journal of Physics* 16, 1995
+- 落下時間 約0.4秒は √(2×0.75m÷9.81) = 0.39秒 の計算
+- 「いつも」は問いかけの言い回しで、実際は62%。画面でも必ず数字を見せる。回転の図は模式
+
+**氷**
+- 水に浮いた氷がとけても水位は変わらない（アルキメデスの原理）。
+  国立環境研究所「気候変動適応情報プラットフォーム」Q&A <https://adaptation-platform.nies.go.jp/climate_change_adapt/qa/pdf/i3.pdf>
+- 凍ると約9%ふくらむ: 0.9998 ÷ 0.9167 = 1.091（0℃の水と氷の密度）
+- 真水の氷を真水に浮かべた場合の話。海の氷や陸の氷の話ではない（画面に注記）
+
+## 権利
+- 文字: Yusei Magic、Zen Maru Gothic（どちらも SIL OFL）
+- 台所の環境光: Blender 付属の studiolight `interior.exr`（CC0）
+- 登場する物・絵・音は、すべてこのコードで作ったもの
