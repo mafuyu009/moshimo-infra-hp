@@ -10,11 +10,11 @@ const pages = (captions as Caption[]).reduce<Caption[][]>((a, c) => { a[a.length
 
 const Line: React.FC<{ words: Caption[]; ms: number }> = ({ words, ms }) => {
   const end = words[words.length - 1].endMs + 260;
-  if (ms < words[0].startMs - 80 || ms > end) return null;
+  if (ms < words[0].startMs - 100 || ms > end) return null;
   const out = interpolate(ms, [end - 160, end], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
   return (
     <div style={{ position: 'absolute', left: 90, right: 90, top: 1342, textAlign: 'center', opacity: out, fontFamily: 'Arch', fontStretch: '108%', fontWeight: 520, fontSize: 52, lineHeight: 1.2, color: '#fff', textShadow: '0 0 22px rgba(0,0,0,.75), 0 2px 6px rgba(0,0,0,.6)', whiteSpace: 'pre-wrap' }}>
-      {words.map((w, i) => <span key={i} style={{ opacity: interpolate(ms, [w.startMs - 70, w.startMs + 60], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) }}>{w.text}</span>)}
+      {words.map((w, i) => <span key={i} style={{ opacity: interpolate(ms, [w.startMs - 90, w.startMs + 30], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) }}>{w.text}</span>)}
     </div>
   );
 };
