@@ -142,7 +142,7 @@ def tag(cv, s, x, y, t, t0, rot=0., size=46, col=0xFFFBF6E9, tc=INK, out=None):
     z = .6 + .4 * back(min(1, (t - t0) / .15)); w = width(s, "rd", size); cv.save(); cv.translate(x, y); cv.rotate(rot); cv.scale(z, z); r = skia.Rect.MakeLTRB(-w / 2 - 20, -size * .78, w / 2 + 20, size * .78); q = ink(0xFF000000, 0, True, .4); q.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 7)); cv.save(); cv.translate(2, 7); cv.drawRect(r, q); cv.restore(); cv.drawRect(r, ink(col, 0, True)); cv.drawString(s, -w / 2, size * .35, font("rd", size), ink(tc, 0, True)); cv.restore()
 def hand(cv, S, C, x, t):
     """グラスを上からつかむ手（線画）。C: グラスの原点  x: 0=画面の外 → 1=つかんだ"""
-    P = lambda a, z: S.px((C[0] + a, C[1] - sh.GR, C[2] + z)) - np.array([0, (1 - x) * 950]); u = S.unit(C)
+    P = lambda a, z: S.px((C[0] + a, C[1] - sh.GR, C[2] + z)) + np.array([(1 - x) * 420, (x - 1) * 950]); u = S.unit(C)
     def cap(a, b, w, fill=True): d = b - a; n = np.array([-d[1], d[0]]) / np.linalg.norm(d) * w / 2; q = d / np.linalg.norm(d) * w * .5; p = path(smooth([a + n, (a + b) / 2 + n * 1.03, b + n, b + q * .75 + n * .7, b + q, b + q * .75 - n * .7, b - n, (a + b) / 2 - n * 1.03, a - n])); cv.drawPath(p, ink(0xFFFFFAF0, 0, True)); cv.drawPath(p, ink(INK, 7))
     cap(P(-.46, 1.48), P(-.50, 1.10), u * .19); cap(P(.52, 3.6), P(.10, 1.80), u * .34)                                # 親指と、うで
     blob(cv, [P(-.06, 2.0), P(-.40, 1.78), P(-.54, 1.50), P(-.40, 1.32), P(0, 1.27), P(.40, 1.33), P(.47, 1.56), P(.34, 1.84), P(.24, 2.0)], 0xFFFFFAF0, 7); cv.drawPath(path([P(-.09, 2.05), P(-.03, 1.93), P(.24, 1.90), P(.34, 2.02)], True), ink(0xFFFFFAF0, 0, True))

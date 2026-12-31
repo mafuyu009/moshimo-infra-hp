@@ -36,12 +36,12 @@ def surface(cv, S, t, t0, C=(0, 0, 0), lab=True):
     y = S.px((0, -sh.GR, sh.GH + .005))[1]; u = ss((t - t0) / .4)
     for k, x in enumerate(np.arange(96, 984, 40)):
         if (x - 96) / 888 < u: cv.drawPath(path([(x, y + 2 * math.sin(k)), (x + 23, y + 2 * math.sin(k + 1))]), ink(YEL, 7))
-    if lab: [write(cv, s, 984, y + d, 36, t, t0 + .35, YEL, dt=.03, align="r") for s, d in (("はじめの", -62), ("水面", -20))]
+    if lab: [write(cv, s, 976, y + d, 36, t, t0 + .35, YEL, dt=.03, align="r") for s, d in (("はじめの", -62), ("水面", -20))]
 
 
 def s_hook(P, t):
     def world(cv, S): act(cv, ice_face(S, "close", 0, STOP), POSE["I"], "I", t)
-    def screen(cv): write(cv, "この氷が、とけたら", 100, 350, 92, t, -.6); write(cv, "水は、あふれる？", 96, 524, 128, t, -.42, YEL, dt=.045)
+    def screen(cv): write(cv, "この氷が、とけたら", 100, 350, 92, t, -.6); write(cv, "水は、あふれる？", 96, 524, 128, t, -.42, YEL, dt=.045, mx=866)
     return "close", 0, 1.0 + .05 * t / 2.7, (540, 900), world, screen
 
 
@@ -126,7 +126,7 @@ def s_end(P, t):
 def cover(P, t):
     """カバー画像"""
     k, i, z, c, world, _ = s_hook(P, 2.0)
-    def screen(cv): write(cv, "この氷が、とけたら", 100, 400, 92, 99, 0); write(cv, "水は、あふれる？", 96, 570, 128, 99, 0, YEL)
+    def screen(cv): write(cv, "この氷が、とけたら", 100, 400, 92, 99, 0); write(cv, "水は、あふれる？", 96, 570, 128, 99, 0, YEL, mx=866)
     return k, i, 1.0, (540, 960), world, screen
 
 

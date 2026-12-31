@@ -130,7 +130,7 @@ def music_ice():
     for i, (rt, ch) in enumerate(((43, [71, 74]), (48, [72, 76]))): bar(36.05 + i * 1.35, rt, ch)
     seq(bell, 36.35, .45, [(0, 79), (.33, 83), (.66, 86), (1.4, 91), (3, 88), (4, 86)], .080, .1)
     # 冷凍庫
-    [mu.add(pluck(m, .3, .5), 39.0 + .17 * i, .30) for i, m in enumerate((43, 44, 45, 46))]; [mu.add(bell(74 + 5 * (i % 2), .3), 39.7 + .085 * i, .05, .3 * (-1) ** i) for i in range(16)]; [mu.add(pluck(37 + i % 2, .25), 39.7 + .17 * i, .30) for i in range(8)]
+    [mu.add(pluck(m, .3, .5), 39.0 + .17 * i, .24) for i, m in enumerate((43, 44, 45, 46))]; [mu.add(bell(74 + 5 * (i % 2), .3), 39.7 + .085 * i, .034, .3 * (-1) ** i) for i in range(16)]; [mu.add(pluck(37 + i % 2, .25), 39.7 + .17 * i, .20) for i in range(8)]
 
 
 def fx_ice(E):
