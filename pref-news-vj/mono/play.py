@@ -87,12 +87,24 @@ class Face(pen.Actor):
     def side(s, sd): return s.loc(s.sd[sd])
 
 
+class Clock:
+    """台本の時刻 → 仕上がりの時刻。場面ごとに速さを決めて、尺を詰める。声の速さは RATE（1.7倍の早口）でそろえる。
+    環境変数 PACE=slow で、詰める前のゆっくりした版に戻る"""
+    slow = os.environ.get("PACE") == "slow"; RATE = 1. if slow else 1.7; now = 0.
+    def __init__(s): s.o = s.n = np.array([0., 99.])
+    def set(s, L, dur):
+        """L: [(台本の時刻, そこからの速さ), ...]"""
+        o = np.array([a for a, _ in L] + [dur, dur + 9]); v = np.array([1. if s.slow else k for _, k in L] + [1.]); s.o, s.n = o, np.r_[0, np.cumsum(np.diff(o) / v)]; return float(s.n[-2])
+    def new(s, t): return np.interp(t, s.o, s.n) + np.minimum(0, t)
+    def old(s, t): return np.interp(t, s.n, s.o)
+    def beat(s, a, b, d=.133): return s.old(np.arange(s.new(a), s.new(b), d))
+C = Clock()
 TALK, CAPS = [], []
 def say(rows):
-    """[(役, 始まり, 終わり, 字幕（空なら出さない）, 読みがな)] を、口の動きと字幕の表にする"""
+    """[(役, 始まり, 終わり, 字幕（空なら出さない）, 読みがな)] を、口の動き（仕上がりの時刻）と字幕（台本の時刻）の表にする"""
     TALK.clear(); CAPS.clear()
     for who, a, b, s, kana in rows:
-        m = morae(kana); TALK.append((who, a, min(b - .05, a + len(m) * .125), m))
+        m = morae(kana); p = float(C.new(a)); TALK.append((who, p, min(float(C.new(b)) - .03, p + len(m) * .125 / C.RATE), m))
         if s: CAPS.append((who, s, a, b))
 def lips(who, t):
     for w, a, b, m in TALK:
@@ -101,8 +113,10 @@ def lips(who, t):
 
 
 SEED = dict(toast=0, butter=1, jam=2, chair=3, ice=4, water=5, glass=6, letter=7)
+_k = {}
 def act(cv, A, keys, who, t, mask=None, veil=.55, a=1.):
-    """1人ぶんの顔と腕。1秒15コマで止めて動かす。mask: 上を流れる液の厚み"""
+    """1人ぶんの顔と腕。仕上がりの時刻で、1秒15コマに止めて動かす。mask: 上を流れる液の厚み"""
+    t = C.now; keys = _k.get(id(keys)) or _k.setdefault(id(keys), [(float(C.new(k)), p) for k, p in keys])
     tq = math.floor(t * 15 + 1e-6) / 15; p = pose(keys, tq); m = lips(who, tq); k = SEED[A.k]
     if m: p["m"] = m
     if .0 <= (tq + k * .9) % (2.7 + .4 * (k % 3)) < .13 and p["lid"] < .5 and p["e"] < 1.15: p["lid"] = 1.
@@ -131,7 +145,7 @@ def icon(cv, who, x, y, s=1.):
 
 
 def caption(cv, who, s, t, t0, cx=496, y=1622):
-    u = (t - t0) / .13
+    u = (C.new(t) - C.new(t0)) / .13
     if u < 0: return
     size = fit(s, "rd", 50, 650); w = width(s, "rd", size); x0, x1 = cx - w / 2 - 78, cx + w / 2 + 34; h = 84; j = np.random.default_rng(len(s) * 7).uniform(-4, 4, (4, 2)); P = np.array([(x0, y - h / 2), (x1, y - h / 2), (x1, y + h / 2), (x0, y + h / 2)]) + j; z = .86 + .14 * back(u) if u < 1 else 1; cv.save(); cv.translate(cx, y); cv.scale(z, z); cv.rotate(-.6 if who in "TIC" else .6); cv.translate(-cx, -y)
     q = ink(0xFF000000, 0, True, .40); q.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 9)); cv.save(); cv.translate(3, 9); cv.drawPath(path(P, True), q); cv.restore(); cv.drawPath(path(P, True), ink(0xFFFBF6E9, 0, True)); icon(cv, who, x0 + 46, y, .92); cv.drawString(s, x0 + 88, y + size * .35, font("rd", size), ink(INK, 0, True)); cv.restore()
@@ -177,6 +191,9 @@ def dust(cv, t, a, col):
 
 
 def frame(E, P, sf, t, fn=None):
+    """t: 仕上がりの時刻"""
+    C.now = t; t = float(C.old(t)); return draw(E, P, sf, t, fn)
+def draw(E, P, sf, t, fn=None):
     """E: 1本ぶんの台本（toast.py / ice.py）。場面の関数は (絵, コマ, 拡大, 中心, 絵の上に描く関数, 文字の関数) を返す"""
     cap = fn is None; fn = fn or [c for c in E.CUTS if t >= c[0] - 1e-6][-1][1]; k, i, z, c, world, screen = fn(P, t); cv = sf.getCanvas(); cv.clear(0xFF000000); im = P.img(k, i)[0]; w, h = P.shot(k).res; dx, dy = 2.0 * math.sin(t * 1.3), 1.8 * math.sin(t * 1.7 + 1); z = max(z, 1.006); cx, cy = [min(m - v / 2 / z - 3, max(v / 2 / z + 3, q)) for q, m, v in ((c[0], w, W), (c[1], h, H))]
     cv.save(); cv.translate(W / 2 + dx, H / 2 + dy); cv.scale(z, z); cv.translate(-cx, -cy); cv.drawImageRect(im, skia.Rect.MakeWH(w, h), MED); world(cv, P.shot(k)); cv.restore(); dust(cv, t, *E.DUST); screen(cv)
@@ -192,9 +209,9 @@ def main(E):
     if a[0] == "bake": return bake(a[1], a[2:])
     from PIL import Image
     P = Plates(a[1]); sf = skia.Surface(W, H)
-    if a[0] == "cover": return Image.fromarray(frame(E, P, sf, E.COVER_T, E.cover)).save(a[2], quality=95)
+    if a[0] == "cover": return Image.fromarray(frame(E, P, sf, float(C.new(E.COVER_T)), E.cover)).save(a[2], quality=95)
     if a[0] == "sheet":
         k = opt("--k", 3.0); ts = [float(x) for x in a[3:a.index("--k") if "--k" in a else None]]; ims = [Image.fromarray(frame(E, P, sf, t)).resize((int(W / k), int(H / k)), Image.LANCZOS) for t in ts]; n = opt("--n", min(6, len(ims))); m = -(-len(ims) // n); o = Image.new("RGB", (n * ims[0].width, m * ims[0].height)); [o.paste(q, ((i % n) * q.width, i // n * q.height)) for i, q in enumerate(ims)]; o.save(a[2], quality=90); return
-    f0, f1 = int(round(opt("--from", 0.) * FPS)), int(round(opt("--to", E.DUR) * FPS)); cmd = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-crf", str(opt("--crf", 16)), "-preset", opt("--preset", "medium"), "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", a[2]]; pr = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    f0, f1 = int(round(opt("--from", 0.) * FPS)), int(round(opt("--to", E.OUT) * FPS)); cmd = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-crf", str(opt("--crf", 16)), "-preset", opt("--preset", "medium"), "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", a[2]]; pr = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     for i in range(f0, f1): pr.stdin.write(np.ascontiguousarray(frame(E, P, sf, i / FPS + 1e-4)).tobytes())
     pr.stdin.close(); sys.exit(pr.wait())
