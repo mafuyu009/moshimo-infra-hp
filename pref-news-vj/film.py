@@ -177,7 +177,9 @@ def steel(t):
 def plate(shot_, i):
     """金属の絵を読む。post() が全体を明るくするので、明るい面が白く飛ばないよう先に肩を丸める（いちばん明るい色で決めて全色に同じ率をかけ、色味は変えない）"""
     im = Image.open(f"{METAL}/{shot_}/{i:05d}.png").convert("RGB"); x = np.asarray(im if im.size == (W, H) else im.resize((W, H), Image.LANCZOS), F) / 255
-    g = next(p.get("gain", 1.0) for p in D["look"]["metal"] if p["shot"] == shot_); m = np.maximum(x.max(-1, keepdims=True), 1e-4); x = x * (g * .62 * (1 - np.exp(-1.5 * m)) / .777 / m); return ch.metal(x * 1.22, scene(i / FPS), shot_, i / FPS, cam(i / FPS)) if TH else x
+    k = next(p for p in D["look"]["metal"] if p["shot"] == shot_); g = k.get("gain", 1.0)
+    if "lr" in k: x = x * np.interp(np.arange(W), (W * .4, W * .6), k["lr"]).astype(F)[None, :, None]      # 左右の光を同じ明るさに揃える
+    m = np.maximum(x.max(-1, keepdims=True), 1e-4); x = x * (g * .62 * (1 - np.exp(-1.5 * m)) / .777 / m); return ch.metal(x * 1.22, scene(i / FPS), shot_, i / FPS, cam(i / FPS)) if TH else x
 
 
 def photo(img, c, p, al):

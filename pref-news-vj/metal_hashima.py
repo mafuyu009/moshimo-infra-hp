@@ -88,7 +88,7 @@ def rise_setup():
 
 
 def rise(X, b):
-    lv = 26.6 - 20.3 * (1 - (1 - min(1, b / 2.35)) ** 2.0); X["q"].location.z = lv
+    lv = min(22.4, 26.6 - 20.3 * (1 - (1 - min(1, b / 2.35)) ** 2.0)); X["q"].location.z = lv      # 水面はカメラ（22.8m）より必ず下。上にすると、沈んでいるはずの建物が丸ごと見える
     for m in X["M"].values(): setv(m, "LEVEL", lv); setv(m, "GAIN", 7 * (1 - ss(b, 1.8, 2.5)), 1); setv(m, "BAND", 1.0, 2)
     place(X["k"], at((-240 + 190 * b, -300, 30)), MID)
 
@@ -104,7 +104,7 @@ def cols_setup():
 
 
 def cols(X, b):
-    lv = 26.8 - 21 * (.35 * min(1, max(0, b / 1.7)) + .65 * eio(b / 1.7))
+    lv = 26.8 - 21 * (.35 * min(1, max(0, b / 1.7)) + .65 * eio(b / 1.7)); lv = 23.1 if 23.1 < lv < 24.4 else lv      # 切り口が屋上と重なるコマは、一面が白く光るので避ける
     for m in X["M"].values(): setv(m, "LEVEL", lv); setv(m, "BAND", .55, 2); setv(m, "GAIN", 7, 1)
     d = .25 + 1.55 * X["r"]; v = np.where(b > d, (.55 + .5 * X["j"]) + 5 * np.exp(-np.maximum(b - d, 0) / .10), .0); front(X["O"]["room"], (v[:, None] * np.array([.22, 1, 1, 1, 1])).ravel()); place(X["k"], at((-200 + 120 * b, -300, 30)), MID)
 
@@ -162,7 +162,7 @@ def slice_setup():
 
 
 def slice_(X, b):
-    hero(X, (0, -1, 0), 18 - 8 * b); X["h"].data.energy = 26000; lv = 13.4 - 27.4 * eio((b - .1) / 3.6)
+    hero(X, (0, -1, 0), 18 - 8 * b); X["h"].data.energy = 26000; lv = 13.4 - 27.4 * eio((b - .1) / 3.6); lv = 11.0 if 11.0 < lv < 11.8 else lv      # 横の壁と重なるコマも同じ
     for n in ("hull", "line"): setv(X["M"][n], "LEVEL", lv); setv(X["M"][n], "BAND", .5, 2); setv(X["M"][n], "GAIN", 8, 1)
     X["O"]["bar"].data.materials[0].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 2.6 + 2.2 * math.exp(-(b % 1) * 3)
 
