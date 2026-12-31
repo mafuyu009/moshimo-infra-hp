@@ -195,12 +195,13 @@ function overlay(t) {
 const CUTS = [[T.lock, .35], [T.scan, .6], [T.floors, .35], [T.pillar, .5], [T.quake, .6], ...T.burns.map((b) => [b, .75]), [T.rebuild, .4], [T.end, .5]];
 const macro = (t, m, a, hold, len, z, cx, cy) => { if (t < a || t > a + len) return m; const k = io(hold, len, t - a), Z = Math.exp(mix(Math.log(z), Math.log(m.zoom), k)); return { ...m, zoom: Z, cx: mix(cx, m.cx ?? 540, k) + (1 - k) * (t - a) * 60, cy: mix(cy, m.cy ?? 960, k), rx: mix(-.20, m.rx || 0, k), ry: mix(.36, m.ry || 0, k), rz: mix(-.05, m.rz || 0, k), ap: mix(9, m.ap || 0, k), fx: mix(cx - 10, m.fx ?? m.cx ?? 540, k), fy: mix(cy, m.fy ?? m.cy ?? 960, k), led: ss(1.5, 2.6, Z) }; };
 const EDGE = [T.scan, T.floors, T.pillar, T.quake, T.zero, ...T.burns, T.rebuild, T.end];   // hard cuts: the shutter never spans one
+const FAST = [[T.scan, T.top + .05, 10], [T.top + .4, T.top + 1.1, 16], [T.floors, T.floors + 1, 9], [T.restack, T.pillar, 9], [T.zero + .3, T.zero + 1, 16]];   // passages that need a finer shutter
 window.duration = T.duration;
 const pose = (t) => { let m = scene(t);
   m = macro(t, m, T.top + .05, .42, .95, 2.7, 330, 1505); m = macro(t, m, T.zero, .40, .90, 3.0, 250, 1515);
   const gl = CUTS.reduce((v, [c, a]) => Math.max(v, t >= c && t < c + .13 ? a * (1 - (t - c) / .13) : 0), 0) + .7 * ss(T.duration - .16, T.duration, t);
   return { t, ui: uiTex, ...m, glitch: gl }; };
 // fast passages are averaged over a half-frame shutter; the interface is drawn once per frame
-window.seek = (t) => { t = cl(t, 0, T.duration - 1e-4); scene(t); overlay(t); const lo = Math.max(0, ...EDGE.filter((c) => c <= t)), hi = Math.min(T.duration, ...EDGE.filter((c) => c > t)) - 1e-5, n = window.fast ? 1 : t < T.land + .3 ? 6 : t < T.scan ? 3 : 4; fin.begin(); for (let i = 0; i < n; i++) { const o = pose(cl(t + (n > 1 ? ((i + .5) / n - .5) * .5 / T.fps : 0), lo, hi)); o.t = t; fin.run(o, 1 / n); } fin.end(); return true; };
+window.seek = (t) => { t = cl(t, 0, T.duration - 1e-4); scene(t); overlay(t); const lo = Math.max(0, ...EDGE.filter((c) => c <= t)), hi = Math.min(T.duration, ...EDGE.filter((c) => c > t)) - 1e-5, n = window.fast ? 1 : t < T.land + .3 ? 6 : t < T.scan ? 3 : FAST.find(([p, q]) => t >= p && t < q)?.[2] ?? 4; fin.begin(); for (let i = 0; i < n; i++) { const o = pose(cl(t + (n > 1 ? ((i + .5) / n - .5) * .5 / T.fps : 0), lo, hi)); o.t = t; fin.run(o, 1 / n); } fin.end(); return true; };
 await Promise.all([['700 90px "Chakra Petch"', 'ABCŌō0©'], ['500 30px "Chakra Petch"', 'ABC©'], ['500 90px "IBM Plex Mono"', '0123.,NE m'], ['800 90px "Shippori Mincho"', '東寺日本京都南大門金堂講食五重塔初二三四相輪心柱']].map(([f, s]) => document.fonts.load(f, s))); await document.fonts.ready;
 window.gpu = R3.getContext().getParameter(R3.getContext().getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL || 7937); window.ready = true;

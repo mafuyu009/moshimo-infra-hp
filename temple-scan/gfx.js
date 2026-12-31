@@ -40,7 +40,7 @@ export function solid(pos, kind, o = {}) {            // kind: (material id, aux
      vec3 al=k==0.?vec3(.25,.155,.095):k==1.?vec3(.135,.137,.140):k==2.?vec3(.42,.33,.235):k==3.?vec3(.23,.24,.19):k==4.?vec3(.5,.3,.17):k==6.?vec3(.13,.075,.05):vec3(.32,.32,.31);
      if(k==1.&&vK.y<90.){float s=abs(fract(vK.y/.4)-.5)*2.;al*=.55+.75*smoothstep(.2,.8,1.-s);}if(k==0.)al*=.8+.4*n3(vL*vec3(3.,14.,3.));
      vec3 L=vec3(0);for(int i=0;i<4;i++){float a=float(i)*1.5708+.7854;L+=lamp(vW,n,vec3(cos(a)*21.,2.,sin(a)*21.));L+=.42*lamp(vW,n,vec3(cos(a)*13.,vL.y+uBase-5.,sin(a)*13.));}
-     float un=smoothstep(.1,-.8,n.y);vec3 r=al*(L*(4.4+4.4*un)*uLit+vec3(.085,.10,.14)*(.5+.6*max(n.y,0.))+vec3(.36,.40,.50)*lam*lam*.9)+vec3(.12,.14,.18)*fr*.35*step(.5,k)*step(k,1.5);r=r*1.5/(1.+r*.95);
+     float un=smoothstep(.1,-.8,n.y);vec3 r=al*(L*(3.1+4.6*un)*uLit+vec3(.085,.10,.14)*(.5+.6*max(n.y,0.))+vec3(.36,.40,.50)*lam*lam*.9)+vec3(.12,.14,.18)*fr*.35*step(.5,k)*step(k,1.5);r=r*1.5/(1.+r*.95);
      vec3 c=mix(t,r,uReal)+uHot*g*1.5;c=mix(c,vec3(.012,.030,.036),smoothstep(uFar.x,uFar.y,vD));gl_FragColor=vec4(c*(${o.clear ? 'uA' : '1.'}),uA);}` });
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.u = m.uniforms; return mesh;
 }
