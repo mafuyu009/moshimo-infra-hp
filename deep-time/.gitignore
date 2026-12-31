@@ -1,0 +1,6 @@
+node_modules
+out/
+# rebuilt by tools/bake.py and tools/score.py
+assets/rock.bin
+audio/*.wav
+remotion/public/

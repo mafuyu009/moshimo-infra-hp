@@ -1,0 +1,3 @@
+{ "name": "deep-time", "private": true, "type": "module",
+  "scripts": { "render": "node tools/render.mjs" },
+  "dependencies": { "three": "0.188.0" } }

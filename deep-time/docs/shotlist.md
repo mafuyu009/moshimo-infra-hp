@@ -1,0 +1,16 @@
+# Deep Time: 10 s test clip (9:16, 1080x1920, 30 fps)
+
+All pictures are computed in three.js. The three reference recordings were used for look only; no frame of them is in the film.
+
+| # | time | shot | taken from the references |
+|---|------|------|---------------------------|
+| 1 | 0.0-2.9 | Rim-lit asteroid, sun behind it, a thin crescent Earth beyond. Counter rolls back to 66 | C: black crush, one hard rim light, horizontal streak, thin wide counter |
+| 2 | 2.9-5.2 | Low over the blue limb at sunrise. The rock lights up and dives | C: sunrise limb |
+| 3 | 5.2-7.5 | White-hot frame, then the orange core and the dust ring on the blue Earth | A: impact plate; B: blown-out flash with colour fringing |
+| 4 | 7.5-10.0 | Pull back. Dust closes over the planet, the counter runs to TODAY, the dust clears, city lights | C: counter; the turn is ours |
+
+Two versions: non-verbal (music and effects only) and English narration with captions.
+
+Narration: "Sixty-six million years ago, one rock came too close. It ended their world. It began ours."
+
+Licence note: the continents are today's (NASA Blue Marble / Black Marble, via the three-globe package), not a Cretaceous map.

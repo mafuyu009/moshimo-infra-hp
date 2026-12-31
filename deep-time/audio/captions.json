@@ -1,0 +1,130 @@
+[
+ {
+  "text": "Sixty-six",
+  "startMs": 280,
+  "endMs": 1066,
+  "timestampMs": 673,
+  "confidence": null,
+  "pageBreakAfter": false
+ },
+ {
+  "text": " million",
+  "startMs": 1066,
+  "endMs": 1703,
+  "timestampMs": 1385,
+  "confidence": null,
+  "pageBreakAfter": false
+ },
+ {
+  "text": " years",
+  "startMs": 1703,
+  "endMs": 2190,
+  "timestampMs": 1947,
+  "confidence": null,
+  "pageBreakAfter": false
+ },
+ {
+  "text": " ago,",
+  "startMs": 2190,
+  "endMs": 2602,
+  "timestampMs": 2396,
+  "confidence": null,
+  "pageBreakAfter": true
+ },
+ {
+  "text": "one",
+  "startMs": 3040,
+  "endMs": 3323,
+  "timestampMs": 3181,
+  "confidence": null,
+  "pageBreakAfter": false
+ },
+ {
+  "text": " rock",
+  "startMs": 3323,
+  "endMs": 3669,
+  "timestampMs": 3496,
+  "confidence": null,
+  "pageBreakAfter": false
+ },
+ {
+  "text": " came",
+  "startMs": 3669,
+  "endMs": 4015,
+  "timestampMs": 3842,
+  "confidence": null,
+  "pageBreakAfter": false
+ },
+ {
+  "text": " too",
+  "startMs": 4015,
+  "endMs": 4297,
+  "timestampMs": 4156,
+  "confidence": null,
+  "pageBreakAfter": false
+ },
+ {
+  "text": " close.",
+  "startMs": 4297,
+  "endMs": 4769,
+  "timestampMs": 4533,
+  "confidence": null,
+  "pageBreakAfter": true
+ },
+ {
+  "text": "It",
+  "startMs": 6110,
+  "endMs": 6337,
+  "timestampMs": 6223,
+  "confidence": null,
+  "pageBreakAfter": false
+ },
+ {
+  "text": " ended",
+  "startMs": 6337,
+  "endMs": 6758,
+  "timestampMs": 6548,
+  "confidence": null,
+  "pageBreakAfter": false
+ },
+ {
+  "text": " their",
+  "startMs": 6758,
+  "endMs": 7180,
+  "timestampMs": 6969,
+  "confidence": null,
+  "pageBreakAfter": false
+ },
+ {
+  "text": " world.",
+  "startMs": 7180,
+  "endMs": 7666,
+  "timestampMs": 7423,
+  "confidence": null,
+  "pageBreakAfter": true
+ },
+ {
+  "text": "It",
+  "startMs": 8300,
+  "endMs": 8604,
+  "timestampMs": 8452,
+  "confidence": null,
+  "pageBreakAfter": false
+ },
+ {
+  "text": " began",
+  "startMs": 8604,
+  "endMs": 9169,
+  "timestampMs": 8887,
+  "confidence": null,
+  "pageBreakAfter": false
+ },
+ {
+  "text": " ours.",
+  "startMs": 9169,
+  "endMs": 9734,
+  "timestampMs": 9452,
+  "confidence": null,
+  "pageBreakAfter": true
+ }
+]

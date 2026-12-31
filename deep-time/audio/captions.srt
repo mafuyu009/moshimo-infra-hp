@@ -1,0 +1,15 @@
+1
+00:00:00,220 --> 00:00:02,822
+Sixty-six million years ago,
+
+2
+00:00:02,980 --> 00:00:04,989
+one rock came too close.
+
+3
+00:00:06,050 --> 00:00:07,886
+It ended their world.
+
+4
+00:00:08,240 --> 00:00:09,950
+It began ours.
