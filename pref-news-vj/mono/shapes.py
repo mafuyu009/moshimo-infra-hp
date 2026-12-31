@@ -24,7 +24,7 @@ def slice_(n=240):
 def pat(m, n=96):
     """四角いバター。m=0 角ばった四角 → 1 平たくゆるんだ島"""
     w, h = .215 * (1 + .34 * m), .135 * (1 - .74 * ss(m)); p = 9 - 6.4 * ss(m, 0, .7); a = np.linspace(-np.pi, np.pi, n, endpoint=False)[:, None]; R = (np.abs(np.cos(a)) ** p + np.abs(np.sin(a)) ** p) ** (-1 / p) * w * (1 + .10 * m * noise1(a, 3, 5)); r = .030 + .03 * m
-    q = np.linspace(0, np.pi / 2, 8); s = np.r_[np.linspace(0, 1, 9)[:-1], [1.] * 8, [1.]]; dx = np.r_[[0] * 8, np.sin(q) * min(r, h * .9) - min(r, h * .9), [0]]; z = np.r_[[h] * 8, h - min(r, h * .9) * (1 - np.cos(q)), [0]]; rad = np.maximum(1e-4, (R - 0) * s + dx * (s > 0)); return np.stack([rad * np.cos(a), -z[None] - .006 * m * np.cos(rad * 9), rad * np.sin(a)], -1)
+    q = np.linspace(0, np.pi / 2, 8); s = np.r_[np.linspace(0, .80, 8), [1.] * 8, [1.]]; dx = np.r_[[0] * 8, np.sin(q) * min(r, h * .9) - min(r, h * .9), [0]]; z = np.r_[[h] * 8, h - min(r, h * .9) * (1 - np.cos(q)), [0]]; rad = np.maximum(1e-4, (R - 0) * s + dx * (s > 0)); return np.stack([rad * np.cos(a), -z[None] - .006 * m * np.cos(rad * 9), rad * np.sin(a)], -1)
 def pat_top(m): return .135 * (1 - .74 * ss(m)) + .004, 1 + .34 * m
 
 
