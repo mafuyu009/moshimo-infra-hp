@@ -35,9 +35,9 @@ put(thump(80, 38, .5), 1.5, .62, 0, .15); put(crack(.05), 1.5, .50, .1, .5)
 for a in np.clip(rng.normal(2.35, .48, 30), 1.55, 3.7): put(clack(rng.uniform(260, 1150)), a, rng.uniform(.05, .17), rng.uniform(-.85, .85), .45)
 w = t_(2.4); put(bp(rng.normal(size=w.size), 180, 900) * np.sin(np.pi * w / 2.4) ** 2, 1.5, .16, 0, .3)
 # 3 close-up: everything else drops away, only glass
-for a, f, p in ((4.0, 880, -.3), (4.36, 1318.5, .4), (4.74, 1760, -.6), (5.02, 1174.7, .6), (5.38, 2217.5, -.2), (5.70, 1480, .3)): put(glass(f, 3.0), a, .085, p, 1.)
+for a, f, p in ((4.0, 880, -.3), (4.36, 1318.5, .4), (4.74, 1760, -.6), (5.02, 1174.7, .6), (5.38, 2217.5, -.2), (5.70, 1480, .3)): put(glass(f, 3.0), a, .026, p, .8)
 for a in rng.uniform(4.05, 6.0, 16): put(glass(rng.choice([2637, 2960, 3520, 4435]), .7), a, rng.uniform(.006, .018), rng.uniform(-.9, .9), 1.)
-put(swell(220, 1, 2.6) + swell(293.7, 1, 2.6) * .7, 3.8, .085, 0, .6)
+put(swell(220, 1, 2.6) + swell(293.7, 1, 2.6) * .7, 3.8, .040, 0, .5)
 # 4 mirror: shallow water seen from above
 w = t_(3.1); ph = np.sin(np.pi * w / 3.1) ** 1.2
 for sgn, sd in ((-.75, 1), (.75, 2)): put(bp(np.random.default_rng(sd).normal(size=w.size), 250, 2600) * ph * (.55 + .45 * np.sin(2 * np.pi * (.62 * w + .2 * sd))), 5.75, .15, sgn, .25)
@@ -58,5 +58,7 @@ w = t_(.95); put(bp(rng.normal(size=w.size), 300, 4200) * (w / .95) ** 3.2, 13.0
 L = int(SR * 2.6); tt = np.arange(L) / SR; res = np.zeros((N + L, 2))
 for c in (0, 1): ir = lp(np.random.default_rng(20 + c).normal(size=L), 5200) * np.exp(-tt / .62) * np.minimum(tt / .012, 1); res[:N + L - 1, c] = fftconvolve(wet[:, c], ir)
 r = res[:N]; r[:L] += res[N:]; mix = out + r * .030
-mix = np.tanh(mix / np.abs(mix).max() * 1.9) / np.tanh(1.9) * .84
+for c in (0, 1): mix[:, c] = mix[:, c] - .45 * lp(mix[:, c], 90) + .35 * bp(mix[:, c], 350, 4000)  # less sub, more of what a phone speaker can play
+mix = np.tanh(mix / np.abs(mix).max() * 1.35) / np.tanh(1.35)
+mix *= min(.84, 10 ** (-14.5 / 20) / np.sqrt((bp(mix.mean(1), 80, 12000) ** 2).mean()) * .80)
 with wave.open(sys.argv[1], 'wb') as f: f.setnchannels(2); f.setsampwidth(2); f.setframerate(SR); f.writeframes((mix * 32767).astype('<i2').tobytes())
