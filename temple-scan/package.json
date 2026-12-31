@@ -1,0 +1,11 @@
+{
+  "name": "temple-scan",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fontsource/chakra-petch": "^5",
+    "@fontsource/ibm-plex-mono": "^5",
+    "@fontsource/shippori-mincho": "^5",
+    "three": "0.188.0"
+  }
+}
