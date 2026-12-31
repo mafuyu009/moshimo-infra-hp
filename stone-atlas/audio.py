@@ -61,4 +61,5 @@ r = res[:N]; r[:L] += res[N:]; mix = out + r * .030
 for c in (0, 1): mix[:, c] = mix[:, c] - .45 * lp(mix[:, c], 90) + .35 * bp(mix[:, c], 350, 4000)  # less sub, more of what a phone speaker can play
 mix = np.tanh(mix / np.abs(mix).max() * 1.35) / np.tanh(1.35)
 mix *= min(.84, 10 ** (-14.5 / 20) / np.sqrt((bp(mix.mean(1), 80, 12000) ** 2).mean()) * .80)
+n = int(SR * .15); mix[:n] *= (.62 + .38 * np.linspace(0, 1, n) ** 2)[:, None]; n = int(SR * .004); mix[:n] *= np.linspace(0, 1, n)[:, None]  # AAC overshoots on a cold full-level start
 with wave.open(sys.argv[1], 'wb') as f: f.setnchannels(2); f.setsampwidth(2); f.setframerate(SR); f.writeframes((mix * 32767).astype('<i2').tobytes())
