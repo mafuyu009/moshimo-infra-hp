@@ -159,6 +159,7 @@ def rough_edge(p, amp, sd):  # give straight cuts a broken-rock edge
     q = Polygon(out); return q if q.is_valid else p
 
 # ------------------------------------------------------------ shots
+CRACK = (-1.7, 2.6, 4.4)  # which fracture pattern the boulder shows
 if SHOT == 0:  # close-up: drifting over the polished surface while the flashes turn on and off
     u = (T - 4) / 2; world((.04, .06, .08), .45)
     bpy.ops.mesh.primitive_grid_add(x_subdivisions=260, y_subdivisions=360, size=1); o = bpy.context.object
@@ -171,17 +172,21 @@ if SHOT == 0:  # close-up: drifting over the polished surface while the flashes 
     light((-2.6 + 1.5 * u, 3.6, 2.5), (0, .2, 0), 2.2, 5., 14, (1, .93, .84), True, .5); light((2.8, -1.5, 2.6), (0, 0, 0), 1, 2, 60, (.65, .82, 1), False)
     e = u + .0; camera((-.30 + .60 * e, -1.55 + .22 * e, 2.05 - .12 * e), (-.12 + .34 * e, .06 + .10 * e, 0), 62, (2.52 - .12 * e, 2.6))
 elif SHOT == 1:  # raw boulder, colour leaking from the crack
-    k = ease(-.2, 1.5, t); world((.05, .08, .11), .5)
+    k = .35 * ease(-.25, .16, t) + .40 * ease(.10, .55, t) + .25 * ease(.5, 1.5, t); world((.05, .08, .11), .5)  # light strikes on frame 0, wide open by 0.5 s
+    flash = math.exp(-t * 5.5)
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=7, radius=1); o = bpy.context.object
     o.scale = (1.28, .95, 1.12); o.location = (0, 0, .78); o.rotation_euler = (0, 0, .5); bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
     for ty, size, st in (('VORONOI', .95, .50), ('CLOUDS', .45, .26), ('CLOUDS', .10, .05)):
         x = bpy.data.textures.new('x', ty); x.noise_scale = size; m = o.modifiers.new('d', 'DISPLACE'); m.texture = x; m.strength = st; m.mid_level = .5
     bpy.ops.object.shade_smooth(); M = Mat('boulder'); co = M.obj()
     w = M.v('ADD', co, M.sc(M.v('SUBTRACT', M.noise(co, 1.7, 7.).outputs['Color'], (.5, .5, .5)), .62))
-    e = M.vor(w, .95, 'DISTANCE_TO_EDGE').outputs[0]; wd = M.f('MULTIPLY', M.step(M.noise(co, 1.1, 2.).outputs[0], .34, .62), .010 + .052 * k)
-    mask = M.f('SUBTRACT', 1., M.step(M.f('SUBTRACT', e, wd), 0., .010)); o.data.materials.append(finish(M, co, mask, 1.5, .6 + 1.0 * k, .12, 1., opal))
-    water(); light((3.4, 2.2, 3.4), (0, 0, .9), 1.5, 2.5, 900, (1, .66, .40), False); light((-3.6, -2.2, 3.2), (0, 0, .8), 1, 3, 520, (.60, .78, 1), False)
-    camera((0, -8.2 + .8 * k, 1.35), (0, 0, .98))
+    w = M.v('ADD', w, CRACK); e = M.vor(w, .78, 'DISTANCE_TO_EDGE').outputs[0]; wd = M.f('MULTIPLY', M.step(M.noise(co, 1.1, 2.).outputs[0], .34, .62), .008 + .076 * k)
+    mask = M.f('SUBTRACT', 1., M.step(M.f('SUBTRACT', e, wd), 0., .010)); o.data.materials.append(finish(M, co, mask, 1.9, .75 + .75 * k, .12, 1.45))
+    z = M.sep(co)[2]; zf = .82 - 4.4 * t; run = M.step(z, zf - .12, zf + .10)  # the strike runs down the cracks from the top
+    hot = M.f('MULTIPLY', mask, M.f('ADD', M.f('MULTIPLY', M.f('SUBTRACT', 1., M.step(M.f('ABSOLUTE', M.f('SUBTRACT', z, zf)), 0., .55)), 12.), 5. * flash))
+    base = M.P.inputs['Emission Strength'].links[0].from_socket; lit = M.f('MULTIPLY', run, M.f('ADD', base, hot)); M.put(M.P.inputs['Emission Strength'], lit)
+    water(); light((3.4, 2.2, 3.4), (0, 0, .9), 1.5, 2.5, 900, (1, .66, .40), False); light((-3.6, -2.2, 3.2), (0, 0, .8), 1, 3, 520, (.60, .78, 1), False); light((1.6, -6.5, 1.6), (.2, 0, .5), 2.5, 2.5, 150, (.85, .80, .78), False)
+    j = .05 * flash; camera((j * math.sin(t * 71), -7.5 + .75 * ease(-.3, 1.5, t), 1.35 + j * math.sin(t * 93 + 1)), (0, 0, .92))
 elif SHOT == 2:  # the rind lifts off, opal fills the frame
     k = ease(.55, 3.75, t); world((.05, .07, .09), .5)
     bpy.ops.mesh.primitive_grid_add(x_subdivisions=220, y_subdivisions=360, size=1); o = bpy.context.object; o.scale = (5, 8, 1)
