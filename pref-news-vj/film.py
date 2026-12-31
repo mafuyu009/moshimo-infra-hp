@@ -800,6 +800,7 @@ if __name__ == "__main__":
         sh.save(out, quality=90); print("sheet", sh.size)
     elif cmd == "render":
         jobs = int(sys.argv[sys.argv.index("--jobs") + 1]) if "--jobs" in sys.argv else 4
+        if not os.path.exists(f"{out}/mix.wav"): sys.exit(f"音がありません: {out}/mix.wav を置いてから描いてください")      # 全コマ描いたあとで変換に失敗しないように
         fr = os.path.join(out, "frames"); os.makedirs(fr, exist_ok=True); t0 = time.time(); todo = range(NF)
         if "--scenes" in sys.argv:
             ks = sys.argv[sys.argv.index("--scenes") + 1].split(","); todo = [i for i in todo if scene(i / FPS) in ks]
