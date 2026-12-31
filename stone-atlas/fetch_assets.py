@@ -17,7 +17,7 @@ U = 'https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/49/J/
 with rasterio.open(U) as s:
     x, y = transform('EPSG:4326', s.crs, [113.75], [-26.1]); r, c = s.index(x[0], y[0])
     w = 2600; r = min(max(r - w // 2, 0), s.height - w); c = min(max(c - w // 2, 0), s.width - w)
-    a = s.read(window=Window(c + 330, r + 330, 1620, 1440)).transpose(1, 2, 0)
-im = Image.fromarray(a); im.resize((1080, 960), Image.LANCZOS).save(A + '/AUS_sat.png')
+    a = s.read(window=Window(c + 700, r - 700, 1620, 1440)).transpose(1, 2, 0)
+im = Image.fromarray((255 * (a / 255.) ** .85).astype('uint8')); im.resize((1080, 960), Image.LANCZOS).save(A + '/AUS_sat.png')
 v = a.astype(float); water = ((v[..., 1] + v[..., 2]) / 2 > v[..., 0] * 1.02) * 255
 Image.fromarray(water.astype('uint8')).filter(ImageFilter.MedianFilter(9)).filter(ImageFilter.GaussianBlur(5)).resize((1080, 960)).save(A + '/AUS_mask.png')

@@ -1,18 +1,21 @@
-"""STONE ATLAS: one 12 s episode, every shot a pure function of time.
+"""STONE ATLAS: one 14 s episode, every shot a pure function of time.
 Usage: scene.py <assets> <out.png> <t seconds> [percent] [samples] [threads]"""
 import bpy, sys, json, math, random
 from mathutils import Vector, Quaternion, noise as mnoise
 from shapely.geometry import shape, Polygon, MultiPoint, LineString
 from shapely.ops import transform, unary_union, voronoi_diagram
-A, OUT, t = sys.argv[1], sys.argv[2], float(sys.argv[3])
+A, OUT, T = sys.argv[1], sys.argv[2], float(sys.argv[3])
+MACRO = 4 <= T < 6                       # the inserted close-up; every later shot keeps its own clock t
+t = T if T < 6 else T - 2
 PCT, SPP, THR = [int(a) for a in (sys.argv[4:] + ['33', '24', '4'][len(sys.argv) - 4:])]
-SHOT = 1 + sum(t >= x for x in (1.5, 4, 6.5, 9, 11))
+SHOT = 0 if MACRO else 1 + sum(t >= x for x in (1.5, 4, 6.5, 9, 11))
 ease = lambda a, b, x: (lambda u: u * u * (3 - 2 * u))(min(max((x - a) / (b - a), 0), 1))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 S = bpy.context.scene; R = S.render
 R.engine = 'CYCLES'; S.cycles.device = 'CPU'; S.cycles.samples = SPP; S.cycles.use_denoising = True; S.cycles.max_bounces = 4
-S.cycles.sample_clamp_indirect = 3
+S.cycles.sample_clamp_indirect = 3; S.cycles.adaptive_threshold = .04
+if SHOT in (0, 2, 3): S.cycles.max_bounces = 1  # no water in frame: extra bounces only cost time
 R.threads_mode = 'FIXED'; R.threads = THR; R.resolution_x = 1080; R.resolution_y = 960 if SHOT == 3 else 1920; R.resolution_percentage = PCT
 S.view_settings.view_transform = 'AgX'; S.view_settings.look = 'AgX - Punchy'
 def world(c, s):
@@ -75,13 +78,38 @@ def opal(M, co, s=1., gamma=1.):
         lay = M.sc(M.ramp(hue, HUES), M.f('MULTIPLY', M.f('MULTIPLY', M.f('MULTIPLY', soft, grain), lobe), gain))
         total = lay if total is None else M.v('ADD', total, lay)
     return M.v('ADD', M.nd('ShaderNodeGamma', {0: total, 1: gamma}).outputs[0], (.004, .016, .045))
+def silk(M, co, s=1., phase=0., grain=1., layers=((.35, .95, .30), (1.35, 1.7, .17), (-.55, 2.7, .08), (.85, 4.6, .02))):
+    """Close-up opal: stacked sheets of silky strokes. Each sheet has its own direction, depth (parallax) and flash angle."""
+    G = M.nd('ShaderNodeNewGeometry').outputs; view = M.nd('ShaderNodeVectorTransform', {0: G['Incoming']}, vector_type='VECTOR', convert_from='WORLD', convert_to='OBJECT').outputs[0]
+    milk = M.noise(co, 1.1 * s, 6., .6).outputs[0]
+    out = M.mix(M.step(milk, .38, .72), (.002, .006, .022), (.012, .050, .115)); wob = M.sc(M.v('SUBTRACT', M.noise(co, .9 * s, 3.).outputs['Color'], (.5, .5, .5)), .26 / s)
+    for i, (ang, sc, deep) in enumerate(layers):
+        p = M.v('ADD', M.v('SUBTRACT', co, M.sc(view, deep / s)), wob)
+        q = M.nd('ShaderNodeVectorRotate', {'Vector': p, 'Angle': ang}, rotation_type='Z_AXIS').outputs[0]
+        stretch = lambda a, b: M.v('MULTIPLY', q, (a * s, b * s, 1. * s))
+        ragged = M.f('SUBTRACT', M.noise(stretch(1.6, 34.), 1., 4.).outputs[0], .5); fray = M.f('SUBTRACT', M.noise(stretch(3., 120.), 1., 3.).outputs[0], .5)
+        shift = M.nd('ShaderNodeCombineXYZ', {0: M.f('ADD', M.f('MULTIPLY', ragged, .085 / s), M.f('MULTIPLY', fray, .035 / s))}).outputs[0]
+        cell = M.v('MULTIPLY', M.v('ADD', q, shift), (.80, 1., .7)); c = M.vor(cell, sc * s).outputs['Color']; r, g, b = M.sep(c)[:3]; rnd = M.v('SUBTRACT', c, (.5, .5, .5))
+        edge = M.step(M.vor(cell, sc * s, 'DISTANCE_TO_EDGE').outputs[0], 0., .13)
+        across = M.v('DOT_PRODUCT', q, (0., 1., 0.)); turn = M.v('DOT_PRODUCT', view, rnd)
+        hue = M.f('ADD', M.f('ADD', M.f('MULTIPLY', r, .74), .06), M.f('ADD', M.f('MULTIPLY', M.f('SINE', M.f('MULTIPLY', across, 5.2 * s)), .11), M.f('ADD', M.f('MULTIPLY', turn, .22), M.f('MULTIPLY', ragged, .10))))
+        flash = M.f('MULTIPLY', M.f('SINE', M.f('ADD', M.f('MULTIPLY', b, 6.283), phase * 5.)), .20)
+        lobe = M.step(M.f('ADD', M.f('ADD', g, flash), M.f('MULTIPLY', turn, .9)), .42, .80)
+        tile = M.sep(M.vor(M.v('ADD', cell, (3.7, 1.3, 0.)), sc * s * 5.5).outputs['Color']); hue = M.f('ADD', hue, M.f('MULTIPLY', M.f('SUBTRACT', tile[0], .5), .13))
+        fine = M.f('ADD', M.f('MULTIPLY', M.step(M.noise(stretch(.5, 240.), 1., 1.).outputs[0], .25, .75), .16 * grain), M.f('MULTIPLY', M.step(M.noise(stretch(.35, 62.), 1., 3.).outputs[0], .25, .75), .24 * grain))
+        satin = M.f('ADD', M.f('MULTIPLY', M.f('SINE', M.f('ADD', M.f('MULTIPLY', across, 3.4 * s), M.f('ADD', M.f('MULTIPLY', b, 6.283), phase * 1.6))), .24), .80 - .20 * grain)
+        lam = M.f('MULTIPLY', M.f('ADD', satin, fine), M.f('ADD', M.f('MULTIPLY', tile[1], .42), .70))
+        out = M.mix(M.f('MULTIPLY', M.f('MULTIPLY', edge, lobe), .90), out, M.sc(M.ramp(hue, HUES), M.f('MULTIPLY', lam, 1.15)))
+    pin = M.vor(M.v('SUBTRACT', co, M.sc(view, .04 / s)), 46. * s); pr, pg = M.sep(pin.outputs['Color'])[:2]
+    spark = M.f('MULTIPLY', M.f('SUBTRACT', 1., M.step(pin.outputs['Distance'], .06, .30)), M.step(M.f('ADD', pg, M.f('MULTIPLY', M.f('SINE', M.f('ADD', M.f('MULTIPLY', pr, 6.283), phase * 7.)), .15)), .88, 1.05))
+    return M.v('ADD', out, M.sc(M.ramp(pr, HUES), M.f('MULTIPLY', spark, .9)))
 def ironstone(M, co, s=1.):
     a = M.noise(co, 3.2 * s, 8., .4).outputs[0]; b = M.noise(co, 15 * s, 8.).outputs[0]
     c = M.ramp(a, [(.30, (.022, .013, .011)), (.46, (.120, .044, .022)), (.60, (.270, .100, .042)), (.76, (.44, .230, .110))])
     return M.mix(M.step(b, .35, .7), M.sc(c, .45), c), M.f('ADD', M.f('MULTIPLY', a, 1.), M.f('MULTIPLY', b, .35))
-def finish(M, co, mask, s=1., glow=.55, bump=.09, gamma=1.):
+def finish(M, co, mask, s=1., glow=.55, bump=.09, gamma=1.25, look=silk):
     """mask 1 = polished opal, 0 = raw ironstone"""
-    P = M.P; op = opal(M, co, s, gamma); ir, h = ironstone(M, co, s); inv = M.f('SUBTRACT', 1., mask)
+    P = M.P; op = opal(M, co, s, gamma) if look is opal else M.nd('ShaderNodeGamma', {0: silk(M, co, s, t * .5), 1: gamma}).outputs[0]; ir, h = ironstone(M, co, s); inv = M.f('SUBTRACT', 1., mask)
     M.put(P.inputs['Base Color'], M.mix(mask, ir, M.sc(op, .55))); M.put(P.inputs['Roughness'], M.f('ADD', M.f('MULTIPLY', inv, .68), .14))
     M.put(P.inputs['Coat Weight'], mask); P.inputs['Coat Roughness'].default_value = .09
     M.put(P.inputs['Emission Color'], op); M.put(P.inputs['Emission Strength'], M.f('MULTIPLY', mask, glow))
@@ -131,7 +159,18 @@ def rough_edge(p, amp, sd):  # give straight cuts a broken-rock edge
     q = Polygon(out); return q if q.is_valid else p
 
 # ------------------------------------------------------------ shots
-if SHOT == 1:  # raw boulder, colour leaking from the crack
+if SHOT == 0:  # close-up: drifting over the polished surface while the flashes turn on and off
+    u = (T - 4) / 2; world((.04, .06, .08), .45)
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=260, y_subdivisions=360, size=1); o = bpy.context.object
+    for v in o.data.vertices:
+        x, y = v.co.x * 3.2, v.co.y * 4.6; n = mnoise.noise(Vector((x * .8, y * .8, 2))); v.co = (x, y, -.16 * x * x - .055 * y * y + .055 * n)
+    bpy.ops.object.shade_smooth(); M = Mat('silk'); co = M.obj(); op = M.nd('ShaderNodeGamma', {0: silk(M, co, 1.9, u, 1.75), 1: 1.4}).outputs[0]; P = M.P
+    M.put(P.inputs['Base Color'], M.sc(op, .45)); M.put(P.inputs['Emission Color'], op); P.inputs['Emission Strength'].default_value = 1.6
+    P.inputs['Roughness'].default_value = .22; P.inputs['Coat Weight'].default_value = 1.; P.inputs['Coat Roughness'].default_value = .05
+    b = M.nd('ShaderNodeBump', {'Height': M.noise(co, 90., 4.).outputs[0], 'Distance': .004, 'Strength': .10}); M.put(P.inputs['Normal'], b.outputs[0]); o.data.materials.append(M.m)
+    light((-2.6 + 1.5 * u, 3.6, 2.5), (0, .2, 0), 2.2, 5., 14, (1, .93, .84), True, .5); light((2.8, -1.5, 2.6), (0, 0, 0), 1, 2, 60, (.65, .82, 1), False)
+    e = u + .0; camera((-.30 + .60 * e, -1.55 + .22 * e, 2.05 - .12 * e), (-.12 + .34 * e, .06 + .10 * e, 0), 62, (2.52 - .12 * e, 2.6))
+elif SHOT == 1:  # raw boulder, colour leaking from the crack
     k = ease(-.2, 1.5, t); world((.05, .08, .11), .5)
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=7, radius=1); o = bpy.context.object
     o.scale = (1.28, .95, 1.12); o.location = (0, 0, .78); o.rotation_euler = (0, 0, .5); bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
@@ -140,14 +179,14 @@ if SHOT == 1:  # raw boulder, colour leaking from the crack
     bpy.ops.object.shade_smooth(); M = Mat('boulder'); co = M.obj()
     w = M.v('ADD', co, M.sc(M.v('SUBTRACT', M.noise(co, 1.7, 7.).outputs['Color'], (.5, .5, .5)), .62))
     e = M.vor(w, .95, 'DISTANCE_TO_EDGE').outputs[0]; wd = M.f('MULTIPLY', M.step(M.noise(co, 1.1, 2.).outputs[0], .34, .62), .010 + .052 * k)
-    mask = M.f('SUBTRACT', 1., M.step(M.f('SUBTRACT', e, wd), 0., .010)); o.data.materials.append(finish(M, co, mask, 1.5, .6 + 1.0 * k, .12))
+    mask = M.f('SUBTRACT', 1., M.step(M.f('SUBTRACT', e, wd), 0., .010)); o.data.materials.append(finish(M, co, mask, 1.5, .6 + 1.0 * k, .12, 1., opal))
     water(); light((3.4, 2.2, 3.4), (0, 0, .9), 1.5, 2.5, 900, (1, .66, .40), False); light((-3.6, -2.2, 3.2), (0, 0, .8), 1, 3, 520, (.60, .78, 1), False)
     camera((0, -8.2 + .8 * k, 1.35), (0, 0, .98))
 elif SHOT == 2:  # the rind lifts off, opal fills the frame
     k = ease(1.4, 4.2, t); world((.05, .07, .09), .5)
     bpy.ops.mesh.primitive_grid_add(x_subdivisions=220, y_subdivisions=360, size=1); o = bpy.context.object; o.scale = (5, 8, 1)
     bpy.ops.object.transform_apply(scale=True); x = bpy.data.textures.new('x', 'CLOUDS'); x.noise_scale = 1.4; m = o.modifiers.new('d', 'DISPLACE'); m.texture = x; m.strength = .34
-    bpy.ops.object.shade_smooth(); M = Mat('opal'); o.data.materials.append(finish(M, M.obj(), 1., .62, .50))
+    bpy.ops.object.shade_smooth(); M = Mat('opal'); o.data.materials.append(finish(M, M.obj(), 1., .80, 1.0))
     region = Polygon([(-2.3, -3.8), (2.3, -3.8), (2.3, 3.8), (-2.3, 3.8)]); M2 = Mat('rind'); rm = finish(M2, M2.nd('ShaderNodeNewGeometry').outputs['Position'], 0., .9, 0., .16)
     for i, (p, r) in enumerate(shards(region, 74, 5)):
         c = p.centroid; q = rough_edge(transform(lambda a, b: ([v - c.x for v in a], [v - c.y for v in b]), p).buffer(-.012), .035, i)
@@ -164,16 +203,16 @@ elif SHOT == 3:  # upper half: a vein whose shape is the real shoreline, mirrore
     md = o.modifiers.new('d', 'DISPLACE'); md.texture = x; md.texture_coords = 'UV'; md.uv_layer = uv; md.strength = -.10; md.mid_level = 0
     x = bpy.data.textures.new('n', 'CLOUDS'); x.noise_scale = .22; x.noise_depth = 5; md = o.modifiers.new('n', 'DISPLACE'); md.texture = x; md.strength = .035
     bpy.ops.object.shade_smooth(); M = Mat('vein'); im = M.nd('ShaderNodeTexImage', {0: M.nd('ShaderNodeTexCoord').outputs['UV']}); im.image = img; im.extension = 'EXTEND'
-    o.data.materials.append(finish(M, M.obj(), M.step(im.outputs[0], .35, .65), 1.6, .65, .10))
+    o.data.materials.append(finish(M, M.obj(), M.step(im.outputs[0], .35, .65), 2.0, 1.0, .10))
     light((-2.6, 1.6, 1.5), (0, 0, 0), .6, 2, 300, (1, .76, .55), False); light((2, -2, 2.5), (0, 0, 0), 1, 2, 130, (1, .85, .7), False)
     c = bpy.data.cameras.new('c'); c.type = 'ORTHO'; c.ortho_scale = 2.16; k = bpy.data.objects.new('c', c); k.location = (.03 * (t - 5.25), 0, 5); S.collection.objects.link(k); S.camera = k
 else:
     g = outline(); H = g.bounds[3] - g.bounds[1]; z = 1.5; world((.05, .08, .11), .55); dim = 1.
     back = lambda k=1.: light((2.6, 3.4, 3.4), (0, 0, z), 2, 3, 560 * k, (1, .60, .32), False)
     if SHOT == 4:  # gold runs the coastline, the waste rock drops away
-        tr = ease(6.4, 8.0, t); fall = max(0, t - 7.75)
+        tr = ease(6.4, 7.7, t); fall = max(0, t - 7.45)
         M = Mat('blank'); co = M.obj(); fm = face_mask(M)
-        vein = M.step(M.noise(co, 1.25, 7., 1.2).outputs[0], .50, .60); inner = finish(M, co, M.f('MULTIPLY', fm, M.mix(ease(7.4, 8.8, t), vein, 1., 'FLOAT')), 1.25, 1.7, .09, 1.5)
+        vein = M.step(M.noise(co, 1.25, 7., 1.2).outputs[0], .50, .60); inner = finish(M, co, M.f('MULTIPLY', fm, M.mix(ease(7.2, 8.4, t), vein, 1., 'FLOAT')), 1.7, 1.45, .09, 1.65)
         upright(slab(geoms(g), .24, .02, inner), z)
         M = Mat('waste'); co = M.nd('ShaderNodeTexCoord').outputs['Object']; outer = finish(M, co, M.f('MULTIPLY', face_mask(M), M.step(M.noise(co, 1.25, 7., 1.2).outputs[0], .60, .68)), 1.25, .3, .14)
         ring = Polygon([((1.72 + .16 * mnoise.noise(Vector((math.cos(a) * 1.6, math.sin(a) * 1.6, 3)))) * math.cos(a), (2.02 + .34 * mnoise.noise(Vector((math.cos(a) * 1.9, math.sin(a) * 1.9, 9)))) * math.sin(a)) for a in [i * math.tau / 90 for i in range(90)]])
@@ -182,7 +221,7 @@ else:
             c = p.centroid; q = transform(lambda a, b: ([v - c.x for v in a], [v - c.y for v in b]), p).buffer(-.010); q = [x for x in geoms(q) if x.geom_type == 'Polygon' and x.area > .002]
             if not q: continue
             ob = slab(q, .21, .015, outer); ob.parent = piv; u = max(0, fall - r.uniform(0, .28)); dv = Vector((c.x, c.y)).normalized()
-            ob.location = (c.x + dv.x * u * 1.5, c.y + dv.y * u * 1.1 - 2.2 * u * u, u * r.uniform(.1, 1.3)); ob.rotation_euler = [r.uniform(-1, 1) * u * 1.7 for _ in range(3)]
+            ob.location = (c.x + dv.x * u * 1.5, c.y + dv.y * u * 1.1 - 2.2 * u * u, -u * r.uniform(.7, 1.7)); ob.rotation_euler = [r.uniform(-1, 1) * u * 1.7 for _ in range(3)]
         cu = bpy.data.curves.new('gold', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = .013; cu.bevel_resolution = 1
         for p in geoms(g):
             c = list(p.exterior.coords); c = c[:max(2, int(len(c) * tr))]; sp = cu.splines.new('POLY'); sp.points.add(len(c) - 1)
@@ -196,7 +235,7 @@ else:
             w = M.v('ADD', co, M.sc(M.v('SUBTRACT', M.noise(co, 2.2, 7.).outputs['Color'], (.5, .5, .5)), .5))
             e = M.vor(w, 1.5, 'DISTANCE_TO_EDGE').outputs[0]; keep = .42 * (1 - close) ** 1.6 + .012
             mask = M.f('MULTIPLY', mask, M.f('SUBTRACT', 1., M.step(e, keep, keep + .02)))
-        upright(slab(geoms(g), .24, .02, finish(M, co, mask, 1.25, 1.7 + .3 * close, .09, 1.5)), z); back(dim); cam = (0, -8.6 - .25 * ease(9, 11, t), 1.75)
+        upright(slab(geoms(g), .24, .02, finish(M, co, mask, 1.7, 1.45 + .5 * close, .09, 1.65)), z); back(dim); cam = (0, -8.6 - .25 * ease(9, 11, t), 1.75)
         if close > 0: S.world.node_tree.nodes['Background'].inputs[1].default_value = .55 * (.25 + .75 * dim)
     water(); light((3.4, -3.4, 5.2), (0, 0, z), 1.4, 1.4, (640 if SHOT == 4 else 400) * dim, (1, .86, .70), False)
     sw = -5.9 + 3.6 * ease(8.6, 11.2, t); light((sw, -4.7, z + .3), (0, 0, z), .8, 9, 26 * dim, (.80, .90, 1), True, .55); light((-4.5, -1.5, 2.4), (0, 0, z), .8, 4, 120 * dim, (.6, .8, 1), False)

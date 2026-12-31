@@ -1,7 +1,8 @@
 """Finish a rendered frame: split screen for shot 3, English title for shots 5-6. Usage: compose.py <assets> <in.png> <out.png> <t>"""
 import sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance
-A, I, O, t = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
+A, I, O, T = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
+t = T if T < 4 else 0 if T < 6 else T - 2  # 4-6 s is the close-up: nothing to add
 F = '/usr/share/fonts/opentype/inter/InterDisplay-%s.otf'
 ease = lambda a, b, x: (lambda u: u * u * (3 - 2 * u))(min(max((x - a) / (b - a), 0), 1))
 im = Image.open(I).convert('RGB'); W = im.width; k = W / 1080
