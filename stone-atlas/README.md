@@ -19,7 +19,7 @@
 Python 3.13 の仮想環境に `bpy==5.3.1 shapely rasterio pillow` を入れる。
 
     python fetch_assets.py assets                              # 国の輪郭と衛星写真を取得（取得済み）
-    python scene.py assets frame.png 12.2 67 20 4              # 12.2秒の1コマ（67%・24サンプル・4スレッド）
+    python scene.py assets frame.png 12.2 67 20 4              # 12.2秒の1コマ（67%・20サンプル・4スレッド）
     python compose.py assets frame.png out.png 12.2            # 上下分割と文字を合成
 
 `scene.py` の絵はすべて時刻 t の関数。t を 1/24 秒ずつ進めれば動画になる。
