@@ -60,6 +60,7 @@ VENV/bin/python stage.py $P pour --size .8 --spp 16 --thr .08 --keep     # 動�
 VENV/bin/python act.py bake $P                                           # 現像。描き直したものだけ
 VENV/bin/python act.py sheet $P check.jpg 0 2.3 18.4 24.5                # 静止画で確認
 VENV/bin/python foley.py $P out                                          # out/mix.wav、out/mix_na.wav（もごもご声なし）、out/sfx.wav（効果音だけ）
+VENV/bin/python act.py cover $P out/cover.jpg                            # カバー画像
 VENV/bin/python act.py render $P out/desk_nakano.mp4 --audio out/mix.wav # 約3分
 ```
 

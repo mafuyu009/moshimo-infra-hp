@@ -2,6 +2,7 @@
 """机の上の模型劇: 場面の表・ポーズ・文字。stage.py の絵に、手描き線の顔と腕と文字を載せて書き出す。
   python act.py bake PLATES           … Blender の絵を現像して PLATES/dev に置く（描き直したものだけ）
   python act.py sheet PLATES 出力.jpg 秒 秒 …
+  python act.py cover PLATES 出力.jpg   … カバー画像
   python act.py render PLATES 出力.mp4 [--audio 音.wav] [--from 秒 --to 秒]
 """
 import json, math, os, subprocess, sys
@@ -63,7 +64,7 @@ def bake(root):
             if os.path.exists(o + ".png") and os.path.getmtime(o + ".png") > os.path.getmtime(src): continue
             x, lq, (x0, y0, w, h) = dev.load(src)
             if k in BASE and x.shape[:2] == (h, w):                              # 描いた範囲（黒でない所）だけを切り出す
-                q = x.sum(-1) > .004; r_, c_ = np.where(q.mean(1) > .3)[0], np.where(q[:h // 4].mean(0) > .6)[0]      # 圧縮のにじみで外側に出るごく小さい値は数えない
+                q = x.sum(-1) > .004; r_ = np.where(q.mean(1) > .3)[0]; c_ = np.where(q[r_[0]:r_[-1] + 1].mean(0) > .5)[0]      # 圧縮のにじみで外側に出るごく小さい値は数えない
                 g = lambda a, n: (int(a[0]) + 3 * (a[0] > 0), int(a[-1]) + 1 - 3 * (a[-1] < n - 1)); (y0, y1), (x0, x1) = g(r_, h), g(c_, w); x, lq = x[y0:y1, x0:x1], lq[y0:y1, x0:x1]
             if k in BASE and x.shape[:2] != (h, w):
                 b = BASE[k]; bp = f"{root}/{b}/00000.exr"
@@ -182,7 +183,7 @@ def s_stack(P, t):
 
 def s_calc(P, t):
     def world(cv, sh): lcd(cv, sh, "2222"[:max(0, int((t - 12.02) / .075) + 1)]); actor(cv, sh, "calc", "calc1", t)
-    def screen(cv): write(cv, "大ホールの客席", 104, 330, 66, t, 12.0, dt=.015); write(cv, "2,222席", 96, 528, 204, t, 12.12, YEL, dt=.05, mx=820)
+    def screen(cv): write(cv, "大ホールの客席", 104, 308, 66, t, 12.0, dt=.015); write(cv, "2,222席", 96, 498, 200, t, 12.12, YEL, dt=.05, mx=820)
     return "calc1", 0, 1.0 + .05 * back((t - 12.72) / .2) * (t > 12.72) + .012 * (t - 12), (540, 1000), world, screen
 
 
@@ -275,6 +276,13 @@ def s_even(P, t):
     z = 1.05 - .05 * ss((t - 39.75) / 5); return "even", 0, z, (540, 1000), world, screen
 
 
+def s_cover(P, t):
+    """カバー画像。一覧で 3:4 に切られても、題名と問いが残る位置に置く"""
+    _, _, _, _, world, _ = s_wide(P, 2.9)
+    def screen(cv): write(cv, "中野サンプラザ", 104, 402, 92, 99, 0); stroke(cv, [(108, 432), (420, 425), (744, 434)], 99, 0, .3, ORG, 9); write(cv, "なぜ、まだある？", 96, 584, 128, 99, 0, YEL, mx=860)
+    return "wide", 0, 1.0, (540, 960), world, screen
+
+
 CUTS = [(0, s_hook), (2.35, s_wide), (7.5, s_form), (10.10, s_stack), (12.0, s_calc), (13.65, s_mug), (15.15, s_tow), (16.70, s_pour), (20.95, s_gone), (22.5, s_split), (28.0, s_duo), (35.95, s_wait), (39.75, s_even)]
 _r = np.random.default_rng(5); DUST = _r.uniform(0, 1, (70, 5))
 
@@ -284,12 +292,12 @@ def dust(cv, t, a):
     for x, y, s, v, p in DUST: X = (x + .010 * t * (v - .3) + .012 * math.sin(t * .8 + 9 * p)) % 1 * W; Y = (y - .012 * t * (.4 + s)) % 1 * 1500; q = ink(0xFFFFE9C2, 0, True, a * (.25 + .75 * v) * (.6 + .4 * math.sin(t * 1.5 + 20 * p))); q.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 1 + 3.5 * s)); cv.drawCircle(X, Y, 1.5 + 4.5 * s ** 2, q)
 
 
-def frame(P, sf, t):
-    cut, fn = [c for c in CUTS if t >= c[0] - 1e-6][-1]; k, i, z, c, world, screen = fn(P, t); cv = sf.getCanvas(); cv.clear(0xFF000000); im = P.img(k, i)[0]; dx, dy = 2.2 * math.sin(t * 1.3), 2.0 * math.sin(t * 1.7 + 1); cv.save(); cx, cy = c; cv.translate(W / 2 + dx, H / 2 + dy); cv.scale(z, z); vx, vy = [min(m - m / 2 / z - 3, max(m / 2 / z + 3, q)) if z > 1.006 else m / 2 for q, m in ((cx, W), (cy, H))]; cv.translate(-vx, -vy)
+def frame(P, sf, t, cover=False):
+    cut, fn = [c for c in CUTS if t >= c[0] - 1e-6][-1]; fn = s_cover if cover else fn; k, i, z, c, world, screen = fn(P, t); cv = sf.getCanvas(); cv.clear(0xFF000000); im = P.img(k, i)[0]; dx, dy = 2.2 * math.sin(t * 1.3), 2.0 * math.sin(t * 1.7 + 1); cv.save(); cx, cy = c; cv.translate(W / 2 + dx, H / 2 + dy); cv.scale(z, z); vx, vy = [min(m - m / 2 / z - 3, max(m / 2 / z + 3, q)) if z > 1.006 else m / 2 for q, m in ((cx, W), (cy, H))]; cv.translate(-vx, -vy)
     if z <= 1.006: cv.scale(1.006, 1.006); cv.translate(-3, -5)
     cv.drawImageRect(im, skia.Rect.MakeWH(W, H), skia.SamplingOptions(skia.CubicResampler.Mitchell())); sh = P.shot(BASE.get(k, k)); world(cv, sh); cv.restore(); dust(cv, t, .5 if k != "even" else .3); screen(cv)
     for who, s, a, b in CAPS:
-        if a - .02 <= t < b and not any(a - .02 <= t and q[2] - .02 <= t < q[3] and q[2] > a for q in CAPS): caption(cv, who, s, t, a - .02)
+        if not cover and a - .02 <= t < b and not any(a - .02 <= t and q[2] - .02 <= t < q[3] and q[2] > a for q in CAPS): caption(cv, who, s, t, a - .02)
     if t > DUR - .35: cv.drawRect(skia.Rect.MakeWH(W, H), ink(0xFF000000, 0, True, ss((t - DUR + .35) / .33)))
     return sf.makeImageSnapshot().toarray(colorType=skia.kRGBA_8888_ColorType)[..., :3]
 
@@ -298,8 +306,9 @@ def main():
     a = sys.argv[1:]; opt = lambda k, d: type(d)(a[a.index(k) + 1]) if k in a else d
     if a[0] == "bake": return bake(a[1])
     P = Plates(a[1]); sf = skia.Surface(W, H)
+    from PIL import Image
+    if a[0] == "cover": return Image.fromarray(frame(P, sf, 2.9, True)).save(a[2], quality=95)
     if a[0] == "sheet":
-        from PIL import Image
         k = opt("--k", 3.0); ts = [float(x) for x in a[3:a.index("--k") if "--k" in a else None]]; ims = [Image.fromarray(frame(P, sf, t)).resize((int(W / k), int(H / k)), Image.LANCZOS) for t in ts]; n = min(6, len(ims)); m = -(-len(ims) // n); o = Image.new("RGB", (n * ims[0].width, m * ims[0].height)); [o.paste(q, ((i % n) * q.width, i // n * q.height)) for i, q in enumerate(ims)]; o.save(a[2], quality=92); return
     f0, f1 = int(opt("--from", 0.) * FPS), int(opt("--to", DUR) * FPS); au = opt("--audio", ""); cmd = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-"] + (["-ss", str(f0 / FPS), "-i", au, "-c:a", "aac", "-b:a", "256k"] if au else []) + ["-t", str((f1 - f0) / FPS), "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-crf", str(opt("--crf", 16)), "-preset", opt("--preset", "medium"), "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", a[2]]
     pr = subprocess.Popen(cmd, stdin=subprocess.PIPE)
