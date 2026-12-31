@@ -59,7 +59,7 @@ for s in hook wide form solid calc1 mug1 tow split duo wait even; do VENV/bin/py
 VENV/bin/python stage.py $P pour --size .8 --spp 16 --thr .08 --keep     # 動く場面。build stack flip も同じ（--size .9）
 VENV/bin/python act.py bake $P                                           # 現像。描き直したものだけ
 VENV/bin/python act.py sheet $P check.jpg 0 2.3 18.4 24.5                # 静止画で確認
-VENV/bin/python foley.py $P out                                          # out/mix.wav と out/mix_na.wav（もごもご声なし）
+VENV/bin/python foley.py $P out                                          # out/mix.wav、out/mix_na.wav（もごもご声なし）、out/sfx.wav（効果音だけ）
 VENV/bin/python act.py render $P out/desk_nakano.mp4 --audio out/mix.wav # 約3分
 ```
 

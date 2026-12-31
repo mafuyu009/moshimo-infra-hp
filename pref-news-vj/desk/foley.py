@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """机の上の模型劇の音。音楽・効果音・話し声の代わりの「もごもご声」を計算で作る（サンプル素材なし）。
-  python foley.py PLATES OUT_DIR   → mix.wav（もごもご声あり）/ mix_na.wav（声なし。録音を重ねる用）
+  python foley.py PLATES OUT_DIR   → mix.wav（もごもご声あり）/ mix_na.wav（声なし。録音を重ねる用）/ sfx.wav（効果音だけ）
 文字・札・線・ポーズの時刻は act.py の場面表から拾うので、絵の時刻を直したらこれをやり直す。
 """
 import os, sys
@@ -200,7 +200,7 @@ def main():
     k = np.ones(N + TAIL)                                                # 声が鳴る間だけ、音楽を少し下げる
     for _, a, b, _m in act.TALK: k[int((a - .03) * SR):int(b * SR)] = .74
     k = np.convolve(k, np.hanning(4801) / np.hanning(4801).sum(), "same")[:, None]; m = mu.x + room(mu, 1.3, .24); rest = fx.x * 1.12 + room(fx, .7, .16) + wet.x * 1.7 + room(wet, .9, .55); v = vo.x * .80 + room(vo, .5, .10); base = m * .66 + rest
-    for nm, x in (("mix", m * .66 * k + rest + v), ("mix_na", base)): y = master(x); wavfile.write(f"{out}/{nm}.wav", SR, (y * 32767).astype("<i2")); print(nm, "最大", round(float(np.abs(y).max()), 3))
+    for nm, x, lv in (("mix", m * .66 * k + rest + v, -15.0), ("mix_na", base, -15.0), ("sfx", rest, -20.0)): y = master(x, lv); wavfile.write(f"{out}/{nm}.wav", SR, (y * 32767).astype("<i2")); print(nm, "最大", round(float(np.abs(y).max()), 3))
     print("文字", len(E["write"]), "札", len(E["tag"]), "線", len(E["stroke"]))
 
 
