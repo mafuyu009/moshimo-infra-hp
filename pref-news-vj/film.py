@@ -542,21 +542,15 @@ def hud(img, t, i, c, nm):
     P = D["pref"]
     text(img, f"PREF.{P['code']}", X0, 262, 26, "m", GREY); text(img, P["en"], X0 - 3, 326, 70, "s", HEAD)
     text(img, P["city"] + " / JP", X0, 368, 26, "m", GREY)
-    # 右上の日付: 場面が扱っている時点を指す
-    day, du = D["as_of"], 9.0
-    if nm == "id": u0 = t - SC["id"][0] - 2 * BEAT; day, du = (D.get("opened", "1964-08-10"), u0) if u0 >= 0 else (D["as_of"], 9)
-    if nm == "log":
-        e = [q for q in D["log"] if (t - SC["log"][0]) / BEAT >= q["beat"] - .01][-1]; day, du = e["clock"], t - SC["log"][0] - e["beat"] * BEAT
-    if nm in ("form", "split", "court") and t - SC[nm][0] < .4: du = t - SC[nm][0]
-    text(img, "DATE", X1, 262, 26, "m", GREY, align="r"); text(img, day, X1, 318, 54, "n", WHITE, align="r", u=du, cps=40, seed=1)
-    text(img, f"FR {i:06d} / {NF:06d}", X1, 362, 26, "m", GREY, align="r")
+    # 右上: コマ番号・場面・座標。日付は出さない（年表と概要の行にあり、情報の時点は最後の出典の欄に出す）。左の県名と高さを揃える
+    text(img, f"FR {i:06d} / {NF:06d}", X1, 262, 26, "m", GREY, align="r")
     no = [k for k, _ in D["agenda"]]; k = no.index(nm) + 1 if nm in no else 0
     lab = {**dict(hook="OVERVIEW", id="IDENTIFY", form="GEOMETRY", log="TIMELINE", split="ISSUE", method="METHOD", court="COURT", last="OPEN QUESTION"), **D.get("labels", {})}[nm]
     uu = t - SC[nm][0] if t > .5 else 9
-    text(img, f"{k:02d}/{len(no):02d} {lab}" if k else lab, X1, 420, 30, "s", ORG, align="r", u=uu, seed=2)
-    text(img, f"{D['obj']['lat']:.4f} N {D['obj']['lon']:.4f} E", X1, 458, 26, "m", DIM, align="r")
-    text(img, f"HDG {c['hdg']:05.1f}", X1, 494, 26, "m", DIM, align="r")
-    if nm in ("hook", "last", "court"): text(img, f"BLDG {G['near']} IN 300 M", X1, 530, 26, "m", DIM, align="r")
+    text(img, f"{k:02d}/{len(no):02d} {lab}" if k else lab, X1, 320, 30, "s", ORG, align="r", u=uu, seed=2)
+    text(img, f"{D['obj']['lat']:.4f} N {D['obj']['lon']:.4f} E", X1, 368, 26, "m", DIM, align="r")
+    text(img, f"HDG {c['hdg']:05.1f}", X1, 404, 26, "m", DIM, align="r")
+    if nm in ("hook", "last", "court"): text(img, f"BLDG {G['near']} IN 300 M", X1, 440, 26, "m", DIM, align="r")
     # 左の高度計: 仮想カメラの高さ
     if nm in ("hook", "id", "log", "last"):
         top = 1000 if c["alt"] > 330 else 200 if c["alt"] < 130 else 400; y0, y1 = 1380, 1070

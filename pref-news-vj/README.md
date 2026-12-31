@@ -198,7 +198,9 @@ python3 film.py render out --metal                                    # 金属�
 
 ### これまでの版
 
-**本編の音は v2（土台だけ）に決定（2026-12-28）。** 追加の層は `dialogue_kagawa.json` の `mix.add` を 0 にして止めてある。v7 に戻すときは `{"text": 2.2, "line": 1.4, "grains": 1.0, "data": 1.3}`。
+**本編の音は「v2の土台＋金属と波の頭にv2の効果音を足した版」に決定（2026-12-31。1本目も2本目も）。** 作り方は `editor/render.py --audio`（1本目 `editor/edit_metal.json`、2本目 `editor/edit_metal_nakano.json`）、書き出した音は `versions/final_kagawa.m4a` と `versions/final_nakano.m4a`。
+
+v3〜v7で足した層（文字・点線・粒子化・データ化）は使わない。`dialogue_kagawa.json` の `mix.add` を 0 にして止めてある。v7 に戻すときは `{"text": 2.2, "line": 1.4, "grains": 1.0, "data": 1.3}`。
 
 | 版 | 内容 | 聞く | 元のコード |
 |---|---|---|---|
@@ -226,6 +228,7 @@ BGMはどの版も同じ。土台で v2 と違うのは、台詞の前後の合�
 ## 使っている権利物
 
 - 書体: 英単語の見出しと札は Orbitron、数字と計器の表示は Michroma、日本語は IBM Plex Sans JP（すべて SIL Open Font License。`fonts/` にライセンス文）。**寸法や日付の数字に Orbitron を使わない**（7 が 1 に見え、2027 が 2021 と読める）
+- **右上に日付は出さない（2026-12-31に外した）。** コマ番号・場面・座標・方位・300m以内の棟数だけ。出来事の時期は年表と概要の行、情報の時点は最後の出典の欄（AS OF）で示す。
 - 地図: Overture Maps 2026-12-16.0（OpenStreetMap ほか, ODbL）。`geo/takamatsu_city.npz` はその加工データで、同じく ODbL。
   投稿には「© OpenStreetMap contributors, Overture Maps Foundation」の表記を残す。
 - 建物: 国土交通省 PLATEAU 3D都市モデル（高松市 2022年度）。投稿には「3D都市モデル：国土交通省 PLATEAU」と残す
