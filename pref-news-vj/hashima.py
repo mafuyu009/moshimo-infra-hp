@@ -140,13 +140,33 @@ def grains(kind, a, img, zb, c):
     if n: f["L"].grains(n, f["fp"](f["ca"](q[k])), f["fp"](f["ca"](q1[k])), f["fp"](f["ca"](col[k] * (al[k] * .62)[:, None])), f["fp"](f["ca"](r[k])), f["up"](np.zeros(n, np.uint8)), f["W"], f["H"], f["fp"](img), f["fp"](zb), ctypes.c_float(.6))
 
 
+# ---------------------------------------------------------------- 島の金属の絵: 3コマに1枚だけ描き、間のコマは奥行きを使って前後の絵から作る
+def plate(i, c, d, z):
+    W, H = f["W"], f["H"]; D = f"{f['METAL']}/city"; out, tot = None, 0.0
+    if "isle_n" not in f: f["isle_n"] = sorted(int(n[:-4]) for n in os.listdir(D) if n[0].isdigit()) if os.path.isdir(D) else []; f["isle_c"] = {}
+    N = f["isle_n"]
+    if not N: return None
+    def img_(n):
+        if n not in f["isle_c"]:
+            if len(f["isle_c"]) > 3: f["isle_c"].pop(min(f["isle_c"]))
+            im = Image.open(f"{D}/{n:05d}.png").convert("RGB"); f["isle_c"][n] = np.asarray(im if im.size == (W, H) else im.resize((W, H), Image.LANCZOS), F) / 255
+        return f["isle_c"][n]
+    if i in N: return img_(i)
+    lo, hi = max([n for n in N if n < i], default=None), min([n for n in N if n > i], default=None); P = d * np.minimum(z, 3e4)[..., None]      # 目からの位置（世界の向き）
+    for n in (lo, hi):
+        if n is None or abs(n - i) > 6: continue
+        k = f["cam"](n / f["FPS"]); q = P + (c["eye"] - k["eye"]); w = np.maximum(q @ k["M"][2], 1e-3); u, v = q @ k["M"][0] / w * k["foc"] + W / 2 - .5, k["cy"] - q @ k["M"][1] / w * k["foc"] - .5; u, v = np.clip(u, 0, W - 1.001), np.clip(v, 0, H - 1.001); a, b = u.astype(int), v.astype(int); u, v = (u - a)[..., None].astype(F), (v - b)[..., None].astype(F); g = img_(n)
+        y = (g[b, a] * (1 - u) + g[b, a + 1] * u) * (1 - v) + (g[b + 1, a] * (1 - u) + g[b + 1, a + 1] * u) * v; e = 1 / abs(n - i); out = y * e if out is None else out + y * e; tot += e
+    return None if out is None else out / tot
+
+
 # ---------------------------------------------------------------- 記憶の場面: 波が島を渡り、金属に変わり、窓に灯りがともる
 def turn(img, zb, t, c):
     W, H = f["W"], f["H"]; w = f["court_a"](t); G = f["G"]; Lc = float(np.hypot(*G["court"])); rf = rl.reach(w) * Lc
     d = (np.arange(W, dtype=F) + .5 - W / 2)[None, :, None] / c["foc"] * c["M"][0] + (c["cy"] - np.arange(H, dtype=F) - .5)[:, None, None] / c["foc"] * c["M"][1] + c["M"][2]; z = np.minimum(zb, np.where(d[..., 2] < -1e-3, -c["eye"][2] / np.minimum(d[..., 2], -1e-3), 1e9)); X, Y = c["eye"][0] + d[..., 0] * z, c["eye"][1] + d[..., 1] * z; r = np.where(z < 6e4, np.hypot(X, Y), 1e6).astype(F); m = f["ss"](rf - r, 0, 30 + .02 * rf)
-    p = f"{f['METAL']}/city/{int(round(t * f['FPS'])):05d}.png"; q = rl.since(r, w, Lc); k = rl.crest(q) * (r < 5000)
-    if os.path.exists(p):
-        im = Image.open(p).convert("RGB"); x = np.asarray(im if im.size == (W, H) else im.resize((W, H), Image.LANCZOS), F) / 255; v = np.maximum(x.max(-1, keepdims=True), 1e-4); x = x * (.62 * (1 - np.exp(-1.5 * v)) / .777 / v) * 1.22; wet = (zb > 1e8) & (z < 6e4); x = np.where(wet[..., None], x + img * .8, x); img += (x - img) * m[..., None]          # 海の上は、うねりの線を残す
+    q = rl.since(r, w, Lc); k = rl.crest(q) * (r < 5000); x = plate(int(round(t * f["FPS"])), c, d, z)
+    if x is not None:
+        v = np.maximum(x.max(-1, keepdims=True), 1e-4); x = x * (.62 * (1 - np.exp(-1.5 * v)) / .777 / v) * 1.22; wet = (zb > 1e8) & (z < 6e4); x = np.where(wet[..., None], x + img * .8, x); img += (x - img) * m[..., None]          # 海の上は、うねりの線を残す
     img += np.array(f["ORG"], F) * (np.exp(-np.abs(rf - r) / (3 + .008 * rf)) * (r < 5000) * .8 + k * .05)[..., None]
     P, n, b = G["win"].copy(), G["wn"], G["wb"]; P[:, 2] += rl.R["z0"][b]; wr = np.hypot(P[:, 0], P[:, 1]); q = rl.since(wr, w, Lc) - .10 - .55 * f["h01"](len(P), 5); on = np.clip(q / .08, 0, 1) * (f["h01"](len(P), 6) < .86); fl = 1 + 2.2 * np.exp(-np.maximum(q, 0) / .16); face = ((c["eye"] - P) * n).sum(1) > 0; k = (on > .01) & face; dd = np.linalg.norm(P - c["eye"], axis=1); tw = .75 + .5 * f["h01"](len(P), 7)
     dots(img, zb, P[k], np.array(GOLD, F) * (on * fl * tw * 2.6 * np.exp(-np.maximum(dd - c["dist"], 0) / (c["dist"] * 1.4)))[k][:, None], np.clip(1.15 * c["foc"] / dd[k], 1.1, 3.4), c, 0, 1.6)

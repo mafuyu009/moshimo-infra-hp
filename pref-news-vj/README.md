@@ -5,6 +5,8 @@
 
 第2弾は「中野サンプラザ」（東京都）。見た目・場面の順番・時刻・音は第1弾と同じ型で、題材だけを替えた。
 
+第3弾は「軍艦島 30号棟」（長崎県）。型は同じで、街の代わりに島と海を描く。
+
 ## 題材を選ぶ（環境変数 `EP`）
 
 どの道具も `EP` で題材を選ぶ。書かなければ第1弾（`kagawa`）。
@@ -15,19 +17,21 @@ EP=nakano python3 film.py cams cams_n.json && VENV/bin/python metal_nakano.py ca
 EP=nakano FILM_METAL=cache/metal_n python3 film.py render out --jobs 4
 ```
 
-| 題材ごとに作るもの | 第1弾 | 第2弾 |
-|---|---|---|
-| 場所・座標・データの範囲 | `place.py` の `kagawa` | `place.py` の `nakano` |
-| テロップ・数字・出典／台本 | `topic_kagawa.json`／`dialogue_kagawa.json` | `topic_nakano.json`／`dialogue_nakano.json` |
-| 主役の建物の形 | `ship.py` | `sunplaza.py` |
-| カメラと、場面ごとの図解 | `film.py` の中 | `nakano.py`（`film.py` が読み込む） |
-| 金属の場面 | `metal.py` の中 | `metal_nakano.py`（`metal.py` の道具を使う） |
-| 出典の表／録音用の台本 | `SOURCES.md`／`RECORDING.md` | `SOURCES_nakano.md`／`RECORDING_nakano.md` |
+| 題材ごとに作るもの | 第1弾 | 第2弾 | 第3弾 |
+|---|---|---|---|
+| 場所・座標・データの範囲 | `place.py` の `kagawa` | `place.py` の `nakano` | `place.py` の `hashima` |
+| テロップ・数字・出典／台本 | `topic_kagawa.json`／`dialogue_kagawa.json` | `topic_nakano.json`／`dialogue_nakano.json` | `topic_hashima.json`／`dialogue_hashima.json` |
+| 主役の建物の形 | `ship.py` | `sunplaza.py` | `hashima30.py` |
+| カメラと、場面ごとの図解 | `film.py` の中 | `nakano.py`（`film.py` が読み込む） | `hashima.py`（同じ） |
+| 金属の場面 | `metal.py` の中 | `metal_nakano.py`（`metal.py` の道具を使う） | `metal_hashima.py`（同じ） |
+| 出典の表／録音用の台本 | `SOURCES.md`／`RECORDING.md` | `SOURCES_nakano.md`／`RECORDING_nakano.md` | `SOURCES_hashima.md`／`RECORDING_hashima.md` |
 
-- **3本目からは `nakano.py` と `metal_nakano.py` を写して直す。** 場面の順番と拍を変えなければ、音は v2 のまま使える（`EP=nakano python3 score.py out` の結果は v2 と一致する）。
+- **次からは、街なら `nakano.py` と `metal_nakano.py`、島や一軒だけの建物なら `hashima.py` と `metal_hashima.py` を写して直す。** 場面の順番と拍を変えなければ、音は v2 のまま使える（`EP=nakano python3 score.py out` の結果は v2 と一致する）。
 - 下描きのときは `FILM_DRAFT=1` を付けると、まだ描いていない金属の場面が線画のまま出る。
 - 主役の建物は、正面が低い建物に隠れない向きを先に探す。争点と費用の場面では、手前の建物を透かしている（`nakano.py` の `THRU`）。
 - 建物の高さが94mあるので、カメラは第1弾の約2倍離している。
+- **第3弾だけの作り:** 島の建物は `build_hashima.py` がまとめる（PLATEAU に島の建物がないので OpenStreetMap の輪郭）。波の場面の金属の街は Blender で `city` として描く（`--step 3` で3コマに1枚）。間のコマは `hashima.py` の `plate()` が、奥行きを使って前後の絵から作る。カメラがゆっくり動くだけの場面で使え、描く量が3分の1になる。
+- Blender は2つ同時に動かせる。`--keep` を付けると、描き終えたコマと、もう片方が描いているコマを飛ばす。
 
 | ファイル | 役割 |
 |---|---|
@@ -178,7 +182,7 @@ python3 film.py render out --metal                                    # 金属�
 - 時刻・長さ・線画へ戻る速さは `topic_*.json` の `look.metal`（拍）。`metal.py` の `SHOTS` のコマ範囲と揃える。
 - `post()` が画面全体を明るくするので、金属の明るい面は `film.py` の `plate()` で先に抑えてある。
 - 動きと光の強さは `--size .34 --spp 10 --step 5` で先に確かめる（1場面30秒ほど）。
-- 効果音は、v2の音だけを金属の場面の頭に鳴らし直した版がある（`editor/edit_metal.json`、第2弾は `editor/edit_metal_nakano.json` を `editor/render.py --audio` で書き出す）。
+- 効果音は、v2の音だけを金属の場面の頭に鳴らし直した版がある（`editor/edit_metal.json`、第2弾は `editor/edit_metal_nakano.json`、第3弾は `editor/edit_metal_hashima.json` を `editor/render.py --audio` で書き出す）。
 
 別の県では、`place.py` に場所と範囲を足す（衛星写真の座標の式も同じ所にある）。
 
@@ -198,7 +202,7 @@ python3 film.py render out --metal                                    # 金属�
 
 ### これまでの版
 
-**本編の音は「v2の土台＋金属と波の頭にv2の効果音を足した版」に決定（2026-12-31。1本目も2本目も）。** 作り方は `editor/render.py --audio`（1本目 `editor/edit_metal.json`、2本目 `editor/edit_metal_nakano.json`）、書き出した音は `versions/final_kagawa.m4a` と `versions/final_nakano.m4a`。
+**本編の音は「v2の土台＋金属と波の頭にv2の効果音を足した版」に決定（2026-12-31。どの回も同じ）。** 作り方は `editor/render.py --audio`（1本目 `editor/edit_metal.json`、2本目 `editor/edit_metal_nakano.json`、3本目 `editor/edit_metal_hashima.json`）、書き出した音は `versions/final_題材.m4a`。
 
 v3〜v7で足した層（文字・点線・粒子化・データ化）は使わない。`dialogue_kagawa.json` の `mix.add` を 0 にして止めてある。v7 に戻すときは `{"text": 2.2, "line": 1.4, "grains": 1.0, "data": 1.3}`。
 
