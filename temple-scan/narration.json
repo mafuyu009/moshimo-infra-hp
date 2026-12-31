@@ -1,0 +1,18 @@
+{
+  "lexicon": { "toji": "t ˈ O ʤ i", "kyoto": "k i ˈ O t O" },
+  "lines": [
+    { "at": 0.10, "by": 2.75, "text": "This tower has never fallen to an earthquake." },
+    { "at": 3.05, "by": 4.80, "text": "Location: Kyoto, Japan." },
+    { "at": 5.25, "by": 7.62, "text": "Toji temple. Founded in seven ninety-six." },
+    { "at": 7.80, "by": 9.85, "text": "The halls stand on a single line." },
+    { "at": 10.25, "by": 11.30, "text": "All timber." },
+    { "at": 11.50, "by": 13.60, "text": "Height: fifty-four point eight meters." },
+    { "at": 13.95, "by": 16.70, "text": "Five floors, stacked. Joints, not nails." },
+    { "at": 17.05, "by": 19.85, "text": "Only the spire rests on the central pillar." },
+    { "at": 20.15, "by": 21.80, "text": "Each floor sways on its own." },
+    { "at": 22.42, "by": 24.20, "text": "Times toppled: zero." },
+    { "at": 24.55, "by": 26.90, "text": "Fire took it. Four times." },
+    { "at": 27.10, "by": 28.55, "text": "Rebuilt, every time." },
+    { "at": 29.05, "by": 30.95, "text": "Toji, Kyoto. Still standing." }
+  ]
+}

@@ -1,7 +1,7 @@
 # TEMPLE SCAN 01: Tō-ji
 
 地球儀から京都の東寺まで切れ目なく寄り、五重塔を分析する縦動画（1080×1920、30fps、31.25秒）。
-絵も音もすべてコードで計算していて、写真・映像素材・既存の曲は使っていない。
+絵、BGM、効果音はすべてコードで計算していて、写真・映像素材・既存の曲は使っていない。英語ナレーションは合成音声。
 
 ## 場面
 | 秒 | 場面 | 見せるもの |
@@ -22,7 +22,8 @@
 ```
 npm install
 node render.mjs --at 0,8.7,21.9 --out out/stills --sheet out/sheet.png     # 静止画で確認
-python3 audio.py out/mix.wav                                              # numpy, scipy, ffmpeg
+python3 voice.py <kokoro model dir> vo/male 16 1.02 .96                    # 任意。台本を変えたときだけ。女声は vo/female 3
+python3 audio.py out/mix.wav vo/male out/stems                            # numpy, scipy, ffmpeg。out/stems に声・BGM・効果音を別々に出す
 node render.mjs --work out/frames --jobs 4 --audio out/mix.wav --out out/film.mp4
 ```
 書き出しは途中で止めても、済んだコマを飛ばして続きから再開する。絵を直したら `out/frames` の該当コマを消してから実行する。
@@ -32,7 +33,9 @@ node render.mjs --work out/frames --jobs 4 --audio out/mix.wav --out out/film.mp
 - `film.js`：カメラ、場面、画面の文字
 - `pagoda.js`：五重塔と堂の立体
 - `gfx.js`：線・面・地形の描画と、画面を斜めから接写したような仕上げ
-- `audio.py`：効果音と背景音の合成
+- `audio.py`：BGMと効果音の合成、ナレーションの機械的な加工、音量の調整
+- `narration.json`：ナレーションの台本と読み始めの時刻、固有名詞の読み方
+- `voice.py`：台本を合成音声で読む。`vo/` に加工前の声（男声・女声）が入っている
 - `data/`：変換済みの地図データ
 
 ## 事実の出典
@@ -47,6 +50,9 @@ node render.mjs --work out/frames --jobs 4 --audio out/mix.wav --out out/film.mp
 - 堂と周辺建物の輪郭は地図データ、高さは一部が推定
 - 地震の揺れは仕組みを示す模式で、幅を大きく誇張している（画面に `MOTION EXAGGERATED` と表示）。周期1.6秒は二次資料の値
 - 火災の広がり方は演出
+
+## ナレーションの声
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) の `kokoro-multi-lang-v1_0`（Apache License 2.0）で生成した合成音声。実在の人の声ではない。
 
 ## 投稿するとき
 画面の最後に入れてあるが、キャプションにも次を書く。
