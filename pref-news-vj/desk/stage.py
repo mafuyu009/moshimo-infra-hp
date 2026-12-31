@@ -131,7 +131,7 @@ def sunplaza(K, loc=(0, 0, 0), yaw=0., base=True):
 def mug(K, loc=(0, 0, 0), yaw=0.):
     e = empty("mug", loc, yaw); zs = np.linspace(.03, cf.MH - .012, 40); out = [(cf.ro(z), z) for z in zs]; rim = [(cf.ro(cf.MH) - .016 + .016 * math.cos(a), cf.MH - .012 + .014 * math.sin(a)) for a in np.linspace(.2, math.pi, 8)]; inn = [(cf.ro(z) - .034, z) for z in np.linspace(cf.MH - .02, .10, 30)]
     lathe("mugo", [(1e-3, .022), (.26, .022), (.29, .0), (.315, .0), (.335, .012), *out, *rim[:4]], K.red, e); lathe("mugi", [*rim[3:], *inn, (.2, .06), (1e-3, .055)], K.inner, e)
-    a = np.linspace(0, 1, 40); cx = -.39 - .37 * np.sin(np.pi * a) ** .72; cz = .775 - .56 * a + .03 * np.sin(np.pi * a); tube("handle", np.stack([cx, 0 * a, cz], 1), .052, K.red, e, 20, 1.35); return e
+    a = np.linspace(0, 1, 40); cz = .775 - .56 * a + .03 * np.sin(np.pi * a); cx = -(cf.ro(cz) - .012) - .37 * np.sin(np.pi * a) ** .72; tube("handle", np.stack([cx, 0 * a, cz], 1), .052, K.red, e, 20, 1.35); return e
 
 
 def calc(K, loc=(0, 0, 0), yaw=0., tilt=14.):
@@ -275,7 +275,7 @@ def pour_step(O, i):
 
 
 ANIM = dict(stack=(STACK, stack_init, stack_step), build=(BUILD, build_init, build_step), flip=(FLIP, flip_init, flip_step), pour=(cf.FRAMES, pour_init, pour_step))
-BORDER = dict(stack=(0, .22, 1, .97), build=(.40, 0, 1, .95), flip=(.25, .30, 1, .95), pour=(0, 0, .96, .92))
+BORDER = dict(stack=(0, .22, 1, .97), build=(.40, 0, 1, .95), flip=(.25, .30, 1, .95), pour=(.12, 0, .97, .90))
 
 
 def main():
@@ -287,13 +287,15 @@ def main():
     lights("even" if nm == "even" else "day", 15.2 if nm == "split" else 12.35); C = SETS[nm](K); cd = bpy.data.cameras.new("c"); cam = link(bpy.data.objects.new("c", cd)); s.camera = cam; cd.sensor_fit = "VERTICAL"; cd.sensor_height = 36; cd.lens = C["lens"]; q = (Vector(C["aim"]) - Vector(C["eye"])).to_track_quat("-Z", "Y"); cam.matrix_world = Matrix.Translation(C["eye"]) @ q.to_matrix().to_4x4()
     foc = {"hook": (0, -.49, 1), "wide": (0, -.3, 1), "even": (0, -.3, 1), "mug1": (0, -.4, .6), "pour": (0, -.4, .6), "calc1": (0, 0, .8), "split": (0, .1, 1.6), "duo": (0, -.25, .8), "wait": (0, -.8, 1), "flip": (0, -.8, 1), "tow": (0, -.4, 1), "build": (0, -.4, 1)}.get(nm, (0, -.49, 1)); cd.dof.use_dof = True; cd.dof.aperture_fstop = C["f"] * .1; cd.dof.focus_distance = -(cam.matrix_world.inverted() @ Vector(foc)).z
     n, init, step = ANIM.get(nm, (1, lambda K: None, lambda X, i: None)); X = init(K); bpy.context.view_layer.update()
-    if nm in BORDER and "--full" not in a: x0, y0, x1, y1 = BORDER[nm]; s.render.use_border = True; s.render.border_min_x, s.render.border_max_x, s.render.border_min_y, s.render.border_max_y = x0, x1, 1 - y1, 1 - y0
+    def border(i):
+        x0, y0, x1, y1 = (.24, 0, .87, .53) if nm == "pour" and i / 30 < cf.SPILL - .04 else BORDER[nm]; s.render.use_border = True; s.render.border_min_x, s.render.border_max_x, s.render.border_min_y, s.render.border_max_y = x0, x1, 1 - y1, 1 - y0
     P = np.array(cam.matrix_world.inverted()); f_ = cd.lens / 36 * H; J = {"view": P.tolist(), "f": f_, "obj": {o.name: np.array(o.matrix_world).tolist() for o in bpy.data.objects if o.type == "EMPTY"}}; os.makedirs(f"{out}/{nm}", exist_ok=True); json.dump(J, open(f"{out}/{nm}.json", "w"))
     fr = range(n)
     if rg: p, _, q = rg.partition("-"); fr = range(int(p), int(q or p) + 1, opt("--step", 1))
     for i in fr:
         p = f"{out}/{nm}/{i:05d}.exr"
         if "--keep" in a and os.path.exists(p): continue
+        if nm in BORDER and "--full" not in a: border(i)
         T = time.time(); step(X, i); s.render.filepath = h = f"{out}/{nm}/.{i:05d}.exr"; bpy.ops.render.render(write_still=True); os.replace(h, p); print("FRAME", nm, i, round(time.time() - T, 1), "s", flush=True)
 
 

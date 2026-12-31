@@ -62,6 +62,9 @@ def bake(root):
             src, o = f"{root}/{k}/{f}", f"{root}/dev/{k}/{f[:5]}"
             if os.path.exists(o + ".png") and os.path.getmtime(o + ".png") > os.path.getmtime(src): continue
             x, lq, (x0, y0, w, h) = dev.load(src)
+            if k in BASE and x.shape[:2] == (h, w):                              # 描いた範囲（黒でない所）だけを切り出す
+                q = x.sum(-1) > .004; r_, c_ = np.where(q.mean(1) > .3)[0], np.where(q[:h // 4].mean(0) > .6)[0]      # 圧縮のにじみで外側に出るごく小さい値は数えない
+                g = lambda a, n: (int(a[0]) + 3 * (a[0] > 0), int(a[-1]) + 1 - 3 * (a[-1] < n - 1)); (y0, y1), (x0, x1) = g(r_, h), g(c_, w); x, lq = x[y0:y1, x0:x1], lq[y0:y1, x0:x1]
             if k in BASE and x.shape[:2] != (h, w):
                 b = BASE[k]; bp = f"{root}/{b}/00000.exr"
                 if not os.path.exists(bp): continue
