@@ -34,7 +34,7 @@ node render.mjs --work out/frames --jobs 4 --audio out/mix.wav --out out/film.mp
 - `pagoda.js`：五重塔と堂の立体
 - `gfx.js`：線・面・地形の描画と、画面を斜めから接写したような仕上げ
 - `audio.py`：BGMと効果音の合成、ナレーションの機械的な加工、音量の調整
-- `narration.json`：ナレーションの台本と読み始めの時刻、固有名詞の読み方
+- `narration.json`：ナレーションの台本と読み始めの時刻、固有名詞の読み方、ロボット声の強さ（`robot`、0〜1）
 - `voice.py`：台本を合成音声で読む。`vo/` に加工前の声（男声・女声）が入っている
 - `data/`：変換済みの地図データ
 

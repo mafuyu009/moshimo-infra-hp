@@ -1,4 +1,5 @@
 {
+  "robot": 0.65,
   "lexicon": { "toji": "t ˈ O ʤ i", "kyoto": "k i ˈ O t O" },
   "lines": [
     { "at": 0.10, "by": 2.75, "text": "This tower has never fallen to an earthquake." },

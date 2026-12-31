@@ -129,10 +129,13 @@ def vocode(x, notes):                                     # the voice's spectrum
     return istft(s(V) * C / (s(np.abs(C)) + 1e-6), len(x))
 unit = lambda x: x / (np.sqrt(np.mean(x[np.abs(x) > .02 * np.abs(x).max()] ** 2)) + 1e-9)
 def level(x, th=.55, ratio=3.2): e = np.sqrt(np.maximum(1e-9, fftconvolve(x ** 2, np.ones(int(.03 * SR)) / int(.03 * SR), 'same'))); return x * np.minimum(1, (th / np.maximum(e, 1e-6)) ** (1 - 1 / ratio))
+ROBOT = float(os.environ.get('ROBOT', json.load(open(f'{HERE}/narration.json')).get('robot', 0)))        # 0: a treated human read, 1: mostly machine
 def machine(x):
     clean = unit(filt(x, 95, 11000)); clean = level(clean + .55 * filt(clean, 4200)); mid = np.tanh(1.5 * filt(clean, 320, 4600)) / 1.5; robot = unit(filt(vocode(clean, (38, 50, 57)), 160, 7000)); hold = clean[(np.arange(len(x)) // 5) * 5]
     comb = clean.copy(); D = int(.0068 * SR); comb[D:] += .8 * clean[:-D]; comb[2 * D:] += .5 * clean[:-2 * D]; ring = clean * np.sin(2 * np.pi * 73.4 * np.arange(len(x)) / SR)
-    return .80 * clean + .36 * mid + .20 * robot + .10 * filt(hold - clean, 2500) + .16 * filt(comb, 500, 5000) + .10 * filt(ring, 300)
+    high = unit(filt(vocode(clean, (50, 57, 62)), 200, 8000)); k = ROBOT; ring2 = clean * np.sign(np.sin(2 * np.pi * 36.7 * np.arange(len(x)) / SR))
+    y = (.80 - .52 * k) * clean + (.36 - .10 * k) * mid + .20 * robot + .78 * k * high + .14 * k * filt(ring2, 400, 5000) + .14 * k * filt(comb, 700, 6000) + .10 * filt(hold - clean, 2500) + .16 * filt(comb, 500, 5000) + .10 * filt(ring, 300)
+    return y / (1 + .37 * k)                                                      # the added layers must not make the read louder
 def servo(d, f0, f1): x = np.linspace(0, 1, int(d * SR)); p = 2 * np.pi * np.cumsum(f0 + (f1 - f0) * np.sin(np.pi * x / 2)) / SR; return soft((np.sign(np.sin(p)) * .4 + np.sin(p * 2.01) + .5 * np.sin(p * 5.03)) * np.sin(np.pi * x) ** .6 * (1 + .5 * np.sin(2 * np.pi * 46 * x * d)), 5)
 def blip(*fs): return np.concatenate([soft(np.sin(2 * np.pi * f * t_(.042)) + .3 * np.sin(2 * np.pi * f * 3 * t_(.042)), 2) for f in fs])
 def squelch(d, g=1): t = t_(d); return soft(filt(noise(d), 900, 5200) * np.exp(-t * 18) * g, 2)
