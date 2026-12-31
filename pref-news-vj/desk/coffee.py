@@ -3,6 +3,7 @@
 厚みが0の所はカップの内側に沈めるので、ふちの切れ目が自然に出る。単位は 10cm。
 """
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 
 MH = .95                                                          # カップの高さ
 RISE, SPILL, STOP, FRAMES = 1.35, 1.45, 2.75, 96                    # 満ちる / あふれ始める / 注ぐのが止まる（秒）、コマ数
@@ -39,9 +40,9 @@ def film(t, nt=560, nr=26, nw=190):
     B = np.stack([R2 * np.sin(th), -R2 * np.cos(th), np.broadcast_to(Z2, R2.shape)], -1); return np.concatenate([A, B], 1), np.concatenate([hA, np.clip(T / .030, 0, 1) * (.35 + .65 * deep)], 1)
 
 
-def pool(t, nt=360, nr=60):
-    """机に広がるたまり"""
-    th = np.linspace(-np.pi, np.pi, nt)[:, None]; o = max(0., t - SPILL - .50); g = ss(o, 0, 2.2) ** .8; n = .5 + .5 * noise1(th, 31, 7); edge = .30 + g * (.30 + .62 * np.clip(n, 0, 1.2) ** 1.4 + .12 * np.maximum(0, np.cos(th)) + .05 * noise1(th * 4, 8)); r = .27 + np.linspace(0, 1.15, nr)[None]; q = np.clip((edge - r) / .055, 0, 1); h = .026 * np.sqrt(np.clip(1 - (1 - q) ** 2, 0, 1)) * (o > 0)
+def pool(t, nt=720, nr=60):
+    """机に広がるたまり。網目を輪郭に沿わせ、縁ほど細かくして段差を出さない"""
+    th = np.linspace(-np.pi, np.pi, nt)[:, None]; o = max(0., t - SPILL - .50); g = ss(o, 0, 2.2) ** .8; n = .5 + .5 * noise1(th, 31, 7); edge = .30 + g * (.30 + .62 * np.clip(n, 0, 1.2) ** 1.4 + .12 * np.maximum(0, np.cos(th)) + .05 * noise1(th * 4, 8)); edge = gaussian_filter1d(edge, 11, axis=0, mode="wrap"); edge[-1] = edge[0]; r = .27 + (edge + .004 - .27) * (1 - (1 - np.linspace(0, 1, nr)[None]) ** 1.8); q = np.clip((edge - r) / .055, 0, 1); h = .026 * np.sqrt(np.clip(1 - (1 - q) ** 2, 0, 1)) * (o > 0)
     return np.stack([r * np.sin(th), -r * np.cos(th), h - .004 * (h < 1e-4) + 0 * th], -1), np.clip(h / .034, 0, 1)
 
 
