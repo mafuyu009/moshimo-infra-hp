@@ -1,0 +1,19 @@
+{
+ "driver": {
+  "part": "Drove the number 4 in Leeds for thirty years. Quick, dry, never finishes a story",
+  "source": {
+   "files": ["driver/source.wav"],
+   "words": "The exact words spoken in the recording, numbers spelled as spoken.",
+   "whose": "Name of the speaker",
+   "agreed": "Who said yes, on what date, and to what. For example: use in this series, not publishing the recording"
+  },
+  "target": {
+   "file": "driver/target.wav",
+   "made": "The tool, the date, and the description that made it. Or the name and agreement of a real speaker"
+  },
+  "clone": {"model": "Qwen3-TTS Base, local", "temperature": 0.8, "top_p": 0.9, "first_seed": 100, "takes": 8},
+  "convert": {"tool": "chatterbox-tts 0.1.7", "seed": 47},
+  "say": {"Siobhan": "Shiv-awn"},
+  "picked": "Who picked it, when, from which candidates, and their words"
+ }
+}
