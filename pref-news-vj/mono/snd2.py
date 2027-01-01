@@ -104,5 +104,5 @@ def fx_can(E):
 
 
 snd.MUSIC.update(honey=music_honey, can=music_can); snd.FX.update(honey=fx_honey, can=fx_can)
-VO = dict(honey=dict(H=(205, 1.08, .22, .42), M=(292, 1.24, -.28, .38), V=(440, 1.48, .0, .34)), can=dict(A=(285, 1.22, -.22, .40), B=(232, 1.12, .25, .40), P=(148, .99, .28, .48), F=(182, 1.04, -.35, .46)))
+VO = dict(honey=dict(H=(205, 1.08, .22, .42), M=(292, 1.24, -.28, .38), V=(440, 1.48, .0, .34)), can=dict(A=(285, 1.22, -.22, .40), D=(232, 1.12, .25, .40), P=(148, .99, .28, .48), F=(182, 1.04, -.35, .46)))
 if __name__ == "__main__": snd.VOICE.update(VO.get(sys.argv[1], {})); snd.main()

@@ -161,9 +161,10 @@ def icon(cv, who, x, y, s=1.):
     if who == "H": rr(-26, -16, 26, 30, 9, 0xFFF0A01E); rr(-20, -30, 20, -16, 4, 0xFFFBEFD0); ey = 7
     if who == "M": rr(-22, -14, 22, 31, 4, 0xFFFFFFFF); cv.drawPath(path([(-22, -14), (-14, -31), (14, -31), (22, -14)], True), ink(0xFF3C86D8, 0, True)); cv.drawPath(path([(-22, -14), (-14, -31), (14, -31), (22, -14)], True), ink(INK, 5)); ey = 6
     if who == "V": [cv.drawPath(path([(20 * math.cos(a), 20 * math.sin(a)), (31 * math.cos(a), 31 * math.sin(a))]), ink(INK, 4)) for a in np.arange(0, 6.2, .52)]; cv.drawCircle(0, 0, 23, ink(GERM, 0, True)); cv.drawCircle(0, 0, 23, ink(INK, 4))
-    if who == "A": rr(-20, -31, 20, 31, 8, 0xFFF7BE2C); cv.drawRect(r(-18, -24, 18, -17), ink(0xFFD8432A, 0, True)); ey = 0
+    if who in "AD": rr(-20, -31, 20, 31, 8, 0xFFF7BE2C); cv.drawRect(r(-18, -24, 18, -17), ink(0xFFD8432A, 0, True)); ey = 0
     if who == "P": cv.drawPath(path(smooth([(-20, -12), (-37, -8), (-34, 14), (-19, 16)])), ink(INK, 6)); rr(-22, -24, 24, 28, 6, 0xFFFFFFFF); cv.drawPath(path([(-22, -23), (24, -23)]), ink(0xFF2B56A8, 8)); ey = 2
-    if who == "F": blob(cv, [(-9, -32), (-11, 0), (-24, 4), (-22, 28), (18, 30), (22, 6), (9, 0), (9, -32), (0, -37)], 0xFFFFFAF0, 5); cv.restore(); return
+    if who == "F":                                                     # 横へ指さす手
+        blob(cv, [(-27, -19), (-4, -19), (30, -17), (36, -11), (30, -5), (8, -4), (11, 4), (8, 12), (5, 21), (-8, 24), (-27, 21)], 0xFFFFFAF0, 5); [cv.drawPath(path([(-6, y), (9, y + 1)]), ink(INK, 4)) for y in (-3, 6, 15)]; cv.drawPath(path(smooth([(-22, -6), (-10, -9), (0, -4), (-8, 3)])), ink(INK, 4)); cv.restore(); return
     for q in (-ex, ex): cv.drawCircle(q, ey, 7, ink(PAPER, 0, True)); cv.drawCircle(q, ey, 7, ink(INK, 3)); cv.drawCircle(q + 1, ey, 2.4, ink(INK, 0, True))
     cv.restore()
 
@@ -171,7 +172,7 @@ def icon(cv, who, x, y, s=1.):
 def caption(cv, who, s, t, t0, cx=496, y=1622):
     u = (C.new(t) - C.new(t0)) / .13
     if u < 0: return
-    size = fit(s, "rd", 50, 650); w = width(s, "rd", size); x0, x1 = cx - w / 2 - 78, cx + w / 2 + 34; h = 84; j = np.random.default_rng(len(s) * 7).uniform(-4, 4, (4, 2)); P = np.array([(x0, y - h / 2), (x1, y - h / 2), (x1, y + h / 2), (x0, y + h / 2)]) + j; z = .86 + .14 * back(u) if u < 1 else 1; cv.save(); cv.translate(cx, y); cv.scale(z, z); cv.rotate(-.6 if who in "TICMA" else .6); cv.translate(-cx, -y)
+    size = fit(s, "rd", 50, 650); w = width(s, "rd", size); x0, x1 = cx - w / 2 - 78, cx + w / 2 + 34; h = 84; j = np.random.default_rng(len(s) * 7).uniform(-4, 4, (4, 2)); P = np.array([(x0, y - h / 2), (x1, y - h / 2), (x1, y + h / 2), (x0, y + h / 2)]) + j; z = .86 + .14 * back(u) if u < 1 else 1; cv.save(); cv.translate(cx, y); cv.scale(z, z); cv.rotate(-.6 if who in "TICMAD" else .6); cv.translate(-cx, -y)
     q = ink(0xFF000000, 0, True, .40); q.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 9)); cv.save(); cv.translate(3, 9); cv.drawPath(path(P, True), q); cv.restore(); cv.drawPath(path(P, True), ink(0xFFFBF6E9, 0, True)); icon(cv, who, x0 + 46, y, .92); cv.drawString(s, x0 + 88, y + size * .35, font("rd", size), ink(INK, 0, True)); cv.restore()
 
 

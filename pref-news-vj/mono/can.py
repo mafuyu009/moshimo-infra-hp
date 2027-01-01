@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """「たたいたのに、なぜ、ふき出す？」の台本と線。使い方は toast.py と同じ（bake / sheet / cover / render）。時刻はすべて仕上がりの秒。
-役: A 缶（B となりの缶）  P マグ  F 人さし指（手描き）  N 語り（顔なし）
+役: A 缶（D となりの缶）  P マグ  F 人さし指（手描き）  N 語り（顔なし）
 """
 import play
 from play import *
@@ -9,7 +9,7 @@ DUR = 25.4; DUST = (.30, 0xFFFFFFF0); COVER_T = 1.2; BEER, FOAM = 0xFFF3B437, 0x
 OUT = C.set([(0, 1.)], DUR)
 say([("N", .06, 1.45, "", "たたいたのに、なぜ、ふきだす"), ("A", 1.5, 2.55, "トントン、したよね！？", "とんとん、したよね"),
      ("P", 2.8, 4.2, "それ、本当に実験した人がいる", "それ、ほんとにじっけんしたひとがいる"), ("N", 4.3, 5.7, "", "でんまーくで、せんさんじゅういちかん"), ("P", 5.8, 7.0, "ふって、たたいて、開けた", "ふって、たたいて、あけた"),
-     ("A", 7.3, 8.45, "ぼくは、3回たたかれた", "ぼくは、さんかいたたかれた"), ("B", 8.5, 9.35, "こっちは、そのまま", "こっちは、そのまま"), ("P", 9.45, 9.85, "せーの", "せーの"), ("N", 10.95, 11.55, "", "さは、なし"), ("P", 11.6, 12.55, "ちがいは、誤差のうち", "ちがいは、ごさのうち"),
+     ("A", 7.3, 8.45, "ぼくは、3回たたかれた", "ぼくは、さんかいたたかれた"), ("D", 8.5, 9.35, "こっちは、そのまま", "こっちは、そのまま"), ("P", 9.45, 9.85, "せーの", "せーの"), ("N", 10.95, 11.55, "", "さは、なし"), ("P", 11.6, 12.55, "ちがいは、誤差のうち", "ちがいは、ごさのうち"),
      ("A", 12.75, 13.1, "なんで！？", "なんで"), ("P", 13.15, 14.25, "ふると、小さな泡だらけ", "ふると、ちいさなあわだらけ"), ("P", 14.35, 15.55, "たたいても、中の泡は残る", "たたいても、なかのあわはのこる"), ("P", 15.65, 16.85, "開けると、いっきにふくらむ", "あけると、いっきにふくらむ"),
      ("A", 17.05, 17.8, "じゃあ、どうすれば", "じゃあ、どうすれば"), ("P", 17.95, 18.25, "", "まつ"), ("P", 18.45, 18.85, "", "それだけ"), ("A", 19.0, 19.45, "何分？", "なんぷん"), ("P", 19.55, 20.7, "それは、これからの研究", "それは、これからのけんきゅう"),
      ("F", 20.95, 21.65, "もう、いいよね？", "もう、いいよね"), ("A", 21.7, 22.25, "まだ！　まだ！", "まだ、まだ"), ("N", 22.3, 23.1, "", "たたくより、まつ"), ("P", 23.2, 24.1, "", "あなたは、たたくは"), ("A", 24.55, 25.2, "", "ああああああ")])
@@ -21,7 +21,7 @@ POSE = dict(
        (7.2, dict(e=1., pup=.17, lid=.1, ex=.3, bl=.1, br=.2, m="smile", L=hip, R=rest)), (8.5, dict(ex=.9, lid=.3, m="smirk")), (9.45, dict(ex=0, lid=0, m="line", e=1.1, L=hug, R=hug)), (9.85, dict(e=1.4, pup=.11, m="scream", L=up, R=up, bl=.5, br=.5)), (11.0, dict(e=1.1, ex=.9, m="wob", L=rest, R=rest)), (11.7, dict(lid=.4, m="line", bl=0, br=0)),
        (12.65, dict(e=1.3, pup=.13, lid=0, ex=.6, bl=.5, br=.5, m="o", L=up, R=up)), (13.2, dict(e=1., pup=.17, L=rest, R=rest, m="line", ex=.5, ey=.8, bl=.2, br=.2)), (14.4, dict(ey=.9, m="wob")), (15.7, dict(e=1.2, m="gasp", L=hug, R=hug)), (16.95, dict(ey=0, ex=.9, e=1.1, al=.3, ar=.3, m="wob", L=open_, R=open_)), (17.95, dict(e=1.2, m="o", al=0, ar=0)), (18.6, dict(e=1., lid=.1, m="line", L=rest, R=rest)),
        (20.8, dict(ex=-.9, ey=.8, lid=0, e=1.3, pup=.12, bl=.5, br=.5, m="gasp", L=hug, R=hug))] + FL(21.65, 22.3) + [(22.3, dict(L=stop, R=stop, m="wob", ex=-.4, ey=.9)), (24.5, dict(e=1.45, pup=.10, m="scream", bl=.6, br=.6))] + FL(24.52, 25.4),
-    B=[(0, dict(lid=.3, m="line", L=rest, R=rest, ex=-.5)), (8.5, dict(lid=.15, m="smile", ex=-.8, R=open_)), (9.45, dict(ex=0, lid=0, m="line", e=1.1, L=hug, R=hug)), (9.85, dict(e=1.4, pup=.11, m="scream", L=up, R=up, bl=.5, br=.5)), (11.0, dict(e=1.1, ex=-.9, m="wob", L=rest, R=rest)), (11.7, dict(lid=.4, m="line", bl=0, br=0))],
+    D=[(0, dict(lid=.3, m="line", L=rest, R=rest, ex=-.5)), (8.5, dict(lid=.15, m="smile", ex=-.8, R=open_)), (9.45, dict(ex=0, lid=0, m="line", e=1.1, L=hug, R=hug)), (9.85, dict(e=1.4, pup=.11, m="scream", L=up, R=up, bl=.5, br=.5)), (11.0, dict(e=1.1, ex=-.9, m="wob", L=rest, R=rest)), (11.7, dict(lid=.4, m="line", bl=0, br=0))],
     P=[(0, dict(lid=.35, m="line", L=hip, R=None, ex=-.6)), (13.1, dict(lid=.2, ey=.7, ex=-.5, L=point, m="smile")), (15.6, dict(ey=.8, br=.3)), (16.9, dict(ex=-.8, ey=0, lid=.35, L=hip, br=0)), (17.9, dict(lid=.1, ex=0, m="smile", L=point)), (18.5, dict(lid=.4, m="smirk")), (19.5, dict(lid=.45, ex=-.9, m="line", L=(1.1, .3, 1.7, .9))), (20.8, dict(ex=-.9, ey=.5, lid=.15, L=hip, br=.3, m="line")), (23.15, dict(ex=0, ey=0, lid=.2, m="smile", L=point)), (24.5, dict(ex=-.9, e=1.3, lid=0, pup=.12, m="gasp", L=hug, bl=.5, br=.5))])
 
 
@@ -52,9 +52,9 @@ def s_crowd(P, t):
 def s_duel(P, t):
     i = 0 if t < 9.85 else int(min(9, 3 + (t - 9.85) / .09)) if t < 10.12 else int(min(9, 6 + (t - 10.12) / .25)); j = 8 * math.exp(-max(0, t - 9.85) / .3) * math.sin(t * 70) * (t > 9.85)
     def world(cv, S):
-        m = P.img("duel", i)[1] if i else None; act(cv, Face(S, i, "can"), POSE["A"], "A", t, m, .58); act(cv, Face(S, i, "can", M=S.fr[i]["can2"]), POSE["B"], "B", t, m, .58); [tag(cv, s, S.px((x, -.33, 0))[0], S.px((x, -.33, 0))[1] + 26, t, a, r, 50, c) for s, x, a, r, c in (("たたいた", -.50, 7.35, -2, 0xFFFFD75A), ("そのまま", .50, 8.5, 2, 0xFFFBF6E9))]
+        m = P.img("duel", i)[1] if i else None; act(cv, Face(S, i, "can"), POSE["A"], "A", t, m, .58); act(cv, Face(S, i, "can", M=S.fr[i]["can2"]), POSE["D"], "D", t, m, .58); [tag(cv, s, S.px((x, -.33, 0))[0], S.px((x, -.33, 0))[1] + 26, t, a, r, 50, c) for s, x, a, r, c in (("たたいた", -.50, 7.35, -2, 0xFFFFD75A), ("そのまま", .50, 8.5, 2, 0xFFFBF6E9))]
         if 7.3 < t < 8.35: u = (t - 7.45) / .28; k = abs(math.sin(math.pi * max(0, u))) if 0 <= u < 3 else 1; c = S.px((-.50 - .17, -s2.CR, .30)); finger(cv, (c[0] - 66 * k, c[1] + 22 * k), (-330, c[1] + 330), 60); [puff(cv, c[0], c[1], t, 7.45 + .28 * q, 46, WHITE, 7, .2, 6) for q in (0, 1, 2)]
-    def screen(cv): write(cv, "ふき出す量の差は、", 100, 330, 84, t, 10.5, dt=.035); write(cv, "なし。", 96, 500, 160, t, 11.05, YEL, dt=.07); write(cv, "（差 約0.16g＝誤差のうち）", 104, 590, 50, t, 11.65, dt=.02, mx=700)
+    def screen(cv): write(cv, "ふき出す量の差は、", 100, 330, 84, t, 10.5, dt=.035); write(cv, "なし。", 96, 500, 160, t, 11.05, YEL, dt=.07); write(cv, "（差 約0.16g＝誤差のうち）", 104, 590, 50, t, 11.35, dt=.02, mx=700)
     return "duel", i, 1.02 + .03 * ss((t - 7.1) / 5), (540 + j, 1100), world, screen
 
 
