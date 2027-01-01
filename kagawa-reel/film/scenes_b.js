@@ -1,5 +1,7 @@
 // rounded tree crowns, row by row: a dark underside and a lit top edge
-function woods(x,y,w,h,n,seed,cs=[C.MOSS,C.SAGE],k=1){const A=[];for(let i=0;i<n;i++)A.push([x+h1(i*3+seed*50)*w,y+(i+h1(i+seed*9))/n*h,h1(i*7+seed)]);for(const [X,Y,q] of A){const s=(18+q*22)*k*(.7+.5*(Y-y)/h);const P=arc(X,Y,s*1.15,s*.95,Math.PI,TAU,8);ctx.globalAlpha=.75;fill(P,cs[0],{seed:Math.round(X),amp:2.2,step:9});ctx.globalAlpha=1;if(q>.42)ink(arc(X,Y,s*1.1,s*.9,-Math.PI*.62,-Math.PI*.12,5),2.6*Math.sqrt(k),{seed:Math.round(Y),col:cs[1],t0:.1,t1:.1})}}
+function woods(x,y,w,h,n,seed,cs=[C.MOSS,C.SAGE],k=1){const A=[];for(let i=0;i<n;i++)A.push([x+h1(i*3+seed*50)*w,y+(i+h1(i+seed*9))/n*h,h1(i*7+seed)]);for(const [X,Y,q] of A){const s=(15+q*26)*k*(.6+.6*(Y-y)/h),sd=Math.round(X),r=i=>.55+.5*h1(sd+i*3);
+  ctx.globalAlpha=.62;ctx.beginPath();ctx.moveTo(X-s*1.5,Y);for(let i=0;i<4;i++){const a=X-s*1.5+i*s*.75,t=[.55,1,.9,.5][i]*r(i)*s;ctx.quadraticCurveTo(a+s*.02,Y-t*1.5,a+s*.42,Y-t*1.35);ctx.quadraticCurveTo(a+s*.74,Y-t*1.2,a+s*.75,i<3?Y-t*.55:Y)}ctx.closePath();ctx.fillStyle=cs[0];ctx.fill();
+  if(q>.45){ctx.globalAlpha=.38;ctx.beginPath();const a=X+s*.1,t=r(1)*s;ctx.moveTo(a-s*.3,Y-t*1.1);ctx.quadraticCurveTo(a+s*.1,Y-t*1.55,a+s*.5,Y-t*.75);ctx.lineTo(a+s*.2,Y-t*.95);ctx.lineTo(a+s*.12,Y-t*.6);ctx.closePath();ctx.fillStyle=cs[1];ctx.fill()}}ctx.globalAlpha=1}
 // ---------- 5 art on the shore ----------
 function backHead(x,y,s,r,sd,tie){at(x,y,s,()=>{fill([[-40,40,1],[40,40,1],[48,130,1],[-48,130,1]],C.INK,{seed:sd+9,amp:1});shape([[-68,-6],[-62,-56],[-30,-88],[4,-94],[38,-86],[66,-52],[70,-4],[58,44],[30,76],[-30,76],[-56,44]],C.INK,{seed:sd,ink:0,rim:r});
   for(const q of[-1,1])shape(ell(q*70,10,10,19,q*.15,9),C.INK,{seed:sd+2+q,ink:0,rim:r,amp:.8});if(tie){for(let i=-2;i<=2;i++)ink([[i*24,-74+Math.abs(i)*8],[i*17,-30],[i*6,8]],2.6,{seed:sd+20+i,col:C.MOSS,t0:.1,t1:.1});shape([[-14,8],[16,8],[26,50],[20,100],[4,130],[-16,100],[-24,50]],C.INK,{seed:sd+4,ink:3,ic:C.MOSS,rim:r,amp:1})}})}
@@ -64,8 +66,8 @@ function heron(x,y,s,t,o={}){at(x,y,s,()=>{if(o.fly){const f=Math.sin(t*7);fill(
   const dp=o.dip||0;ink([[-4,-44],[-6,0]],3.4,{seed:5});ink([[6,-44],[8,0]],3.4,{seed:6});fill([[-24,-62],[6,-76],[40,-54],[56,-36],[10,-40],[-18,-44]],C.CREAM,{seed:7,amp:1});fill([[10,-62],[44,-50],[56,-36],[18,-42]],C.SEA3,{seed:8,amp:.8});const hx=-34-dp*22,hy=-122+dp*104;ink([[-16,-60],[-34+dp*-12,-76+dp*16],[-14-dp*26,-100+dp*62],[hx,hy]],7.5,{seed:9,col:C.CREAM,t0:.9,t1:.6});ink([[hx+2,hy],[hx-26,hy+5+dp*10]],5,{seed:10,col:C.GOLD,t1:.1})})}
 function rings(x,y,u,n=3,w=150){for(let i=0;i<n;i++){const q=u-i*.18;if(q<=0||q>=1)continue;const Q=smooth(ell(x,y,20+q*w,(20+q*w)*.24,0,12),true);outline(Q,5*(1-q)+.8,{seed:i+1,col:C.CREAM,k:3})}}
 function garden(t,o={}){ // shared by the wide shot and the tea-house view
-  const wy=650;bg(C.SAGE);fill(ell(1420,330,620,400,0,18),C.GOLD,{seed:2,amp:8});fill(ell(1480,262,118,118,0,14),C.CREAM,{seed:3,amp:2.5});
-  dry([[-40,90],[620,60],[1100,100]],50,C.OLV,{seed:5,d:.42,run:190});
+  const wy=650;sky('#9c8a35','#f0d488',0,520);fill(ell(1480,262,126,126,0,20),'#fbf0d2',{seed:3,amp:1});
+  clouds(t,[[1560,110,1300,140,C.CLOUD,24,6],[1180,300,820,76,C.CLOUD,30,13],[300,90,900,110,C.CLOUD,20,20],[1940,300,600,80,C.CLOUD,22,27]],-.22);
   // Mt. Shiun
   const M=fill([[-200,660,1],[-200,250,1],[120,210],[420,150],[700,182],[960,270],[1240,330],[1560,390],[1860,360],[2200,420,1],[2200,660,1]],C.OLV,{seed:6,amp:5});clip(M,()=>{woods(-120,150,2240,520,260,7);rim(M,C.GOLD,16,[.5,-.8],{seed:8})});
   // tree line
@@ -104,8 +106,8 @@ function S_rits(t,T){cam(930+t*11,560,1.03+t*.011,()=>{garden(t);const bx=930,by
    [[40,70,520,150],[420,40,420,120],[-60,210,360,130],[1900,60,360,120]].forEach((p,i)=>pad(p[0],p[1],p[2],p[3],400+i,{col:C.INK,lit:C.OLV,mid:C.DARK,nl:32,sway:sw,ld:.5,dn:340}))})}
 // ---------- 8 the gardener ----------
 function S_pine(t,T){const sn=[.75,1.55,2.35,3.15],cyc=sn.map(a=>clamp(1-Math.abs(t-a)/.17)).reduce((a,b)=>Math.max(a,b),0),open=.34*(1-cyc)+.02,mv=[0,54,-26,30,0],reach=Math.sin(t*1.9)*7,sl=(()=>{let v=mv[0];sn.forEach((a,i)=>{v=lerp(v,mv[i+1],io((t-a-.16)/.38))});return v})();
-  cam(960,540-t*5,1.03+t*.013,()=>{bg(C.AMBER);fill([[-200,-200,1],[2200,-200,1],[2200,240],[1500,180],[900,280],[300,210],[-200,300]],C.GOLD,{seed:1,amp:8});fill(ell(420,330,170,170,0,14),C.CREAM,{seed:2,amp:3});
-  dry([[500,420],[1100,390],[2000,430]],40,C.CREAM,{seed:3,d:.35,run:180});
+  cam(960,540-t*5,1.03+t*.013,()=>{sky('#c9a945','#f7e7b6',0,700);fill(ell(420,330,176,176,0,22),'#fdf4dc',{seed:2,amp:1});
+  clouds(t,[[640,150,1300,150,C.CLOUD,24,7],[1500,470,1100,110,'#c6c560',28,14],[180,430,760,90,C.CLOUD,30,21],[1750,110,900,120,C.CLOUD,20,28]],-.24);
   const M=fill([[-200,1200,1],[-200,760,1],[200,700],[600,660],[1000,720],[1500,690],[2200,770,1],[2200,1200,1]],C.SAGE,{seed:4,amp:5});clip(M,()=>{woods(-120,690,2240,460,150,5,[C.OLV,C.GOLD],1.7);rim(M,C.CREAM,10,[-.5,-.8],{seed:8})});
   const sw=Math.sin(t*1.6)*7+Math.sin(t*4.3)*3;
   // tree
@@ -142,7 +144,7 @@ function S_pine(t,T){const sn=[.75,1.55,2.35,3.15],cyc=sn.map(a=>clamp(1-Math.ab
   // the cat on the low bough, batting at what falls
   const bat=pulse(t,1.02,.4)+pulse(t,1.86,.4),hit=t>2.92&&t<3.34,shk=t>3.3&&t<3.85?Math.sin((t-3.3)*34)*.26:0;
   at(1452,744+Math.sin(t*1.6)*3,.98,()=>catBranch({t,paw:[lerp(-96,-176,bat),lerp(44,-34,bat)],hr:shk,hy:bat*-4,head:{fx:lerp(-.62,-.3,io((t-2.7)/.2)),fy:lerp(.45,lerp(-.3,.5,hit?1:0),io((t-2.5)/.3)),gx:hit?0:-.6+Math.sin(t*3)*.5,gy:hit?.9:.2,pupil:t<3.3?.8:.35,blink:(shk?1:0)+pulse(t,.62,.22)*1.2+pulse(t,3.86,.3)*1.3,earL:pulses(t,sn,.24)*-.5+shk,earR:pulses(t,[.95,2.2],.24)*.7-shk,whisk:shk*4}}));
-  {const q=(t-2.38)/.55;const sp=(X,Y,r)=>at(X,Y,1,()=>{for(let k=-3;k<=3;k++)dash(k*6,-16,50,4.6,k%2?C.HOT:C.SAGE,-Math.PI/2+k*.2)},r);if(q>0&&q<1)sp(lerp(1120,1296,q),lerp(650,604,q)-Math.sin(q*3.1)*150,q*7);else if(hit||(t>=2.92&&t<3.34))sp(1298,606,-.35);else if(t>=3.34&&t<4.1){const u=t-3.34;sp(1298-u*150,596-u*120+u*u*900,-.35-u*9)}}
+  {const q=(t-2.38)/.55;const sp=(X,Y,r)=>at(X,Y,1,()=>{for(let k=-3;k<=3;k++)dash(k*6,-16,50,4.6,k%2?C.HOT:C.SAGE,-Math.PI/2+k*.2)},r);if(q>0&&q<1)sp(lerp(1120,1296,q),lerp(650,566,q)-Math.sin(q*3.1)*150,q*7);else if(hit||(t>=2.92&&t<3.34))sp(1302,568,-.35);else if(t>=3.34&&t<4.1){const u=t-3.34;sp(1302-u*150,560-u*120+u*u*900,-.35-u*9)}}
   // falling needles
   for(let k=0;k<sn.length;k++)for(let i=0;i<9;i++){const a=t-sn[k]-i*.012;if(a<0||a>2)continue;const x=1060+h1(k*9+i)*120+vn(i+k,3)*60*a+a*-20,y=640+a*40+a*a*330;dash(x,y,40,4.4,i%3?C.OLV:C.HOT,h1(i+k*5)*3+a*(h1(i)*8-4))}
   });
@@ -168,7 +170,7 @@ function S_tea(t,T){const u=eo((t-.25)/1.1),li=io((t-1.2)/1.2);cam(960,560-li*14
       for(let i=0;i<2;i++){const u=(t-1.02-i*.3)/1.1;if(u>0&&u<1)outline(smooth(ell(0,-36,30+u*190,(30+u*190)*.4,0,14)),4*(1-u)+.6,{seed:i+300,col:'#dbe07c',k:3})}dry(arc(sl*10,-36,180,66,3.4,5.6,10),14,'#dbe07c',{seed:69,d:.6});fill(ell(104,-22,40,13,.1,10),C.CREAM,{seed:70,amp:2})}});
     // hands
     const hand=s=>{const o=(1-u)*430;at(s*o,(1-u)*160,[s,1],()=>{
-      limb([[470,420],[372,262],[282,120]],150,104,C.CREAM,{seed:80+s,ink:6,rim:[C.AMBER,22,[1,-.2]],in:()=>dry([[420,420],[330,262],[262,140]],60,C.SAGE,{seed:81+s,d:.8})});
+      limb([[470,420],[372,262],[282,120]],150,104,C.CREAM,{seed:80+s,ink:6,rim:[C.AMBER,22,[1,-.2]],in:()=>fill([[240,150,1],[300,190,1],[330,300,1],[372,330,1],[440,470,1],[330,470,1],[240,270,1]],'#c9c48f',{seed:81+s,amp:1})});
       shape([[330,150],[296,40],[262,-30],[236,-66],[214,-74],[204,-58],[214,-20],[214,40],[190,120],[230,190]],s>0?C.SKIN:C.RUST,{seed:82+s,ink:5.6,amp:1.3,rim:[C.AMBER,s>0?11:5,[1,-.4]]});
       for(let i=0;i<4;i++){const y=34+i*40,l=i==0?118:i==3?104:134;limb([[262,y+34],[262-l*.45,y+22],[262-l,y+6-i*2]],43,31,s>0?(i%2?C.SKIN:'#c98552'):C.RUST,{seed:84+i+s*3,ink:5,amp:1});const nx=262-l+7;fill(ell(nx,y+4-i*2,9,11,0,8),s>0?'#e0a878':'#9a5d3f',{seed:90+i,amp:.5})}})};
     hand(-1);hand(1);
@@ -200,7 +202,7 @@ function S_pull(t,T){const z=lerp(1.34,1,eo(t/T*1.05)),ex=ei((t-(T-.62))/.62);ca
   })}
 // ---------- 11 card ----------
 C.CARD='#77862a';
-function S_card(t,T){bg(C.CARD);const txt=(s,x,y,font,al,a)=>{if(a<=0)return;ctx.save();ctx.globalAlpha=a;ctx.font=font;ctx.textAlign=al;ctx.fillStyle=C.CREAM;ctx.fillText(s,x,y);ctx.restore()};
+function S_card(t,T){bg(C.CARD);clouds(t,[[300,210,1300,170,'#85943a',16,5],[1640,330,1200,150,'#85943a',20,12],[960,960,1700,190,'#6c7a25',14,19]],-.2);const txt=(s,x,y,font,al,a)=>{if(a<=0)return;ctx.save();ctx.globalAlpha=a;ctx.font=font;ctx.textAlign=al;ctx.fillStyle=C.CREAM;ctx.fillText(s,x,y);ctx.restore()};
   // the sun comes up behind the sea line; the cat walks out of the island and stops in front of it
   const cx=960,hy=448,r=eo((t-.1)/.8),w=eo((t+.22)/.7);ctx.save();ctx.beginPath();ctx.rect(0,0,W,hy);ctx.clip();if(r>0)fill(ell(cx,hy+lerp(190,-34,r),158,158,0,18),C.CREAM,{seed:3,amp:2.2});ctx.restore();
   const tq=Math.floor(t*12)/12,q=clamp((tq-.35)/1.7),d=290*(q<.7?q*1.2:.84+.16*eo((q-.7)/.3)),s=.62,g=1-io((tq-1.7)/.3),x=cx-312+d,up=io((tq-2.05)/.35);

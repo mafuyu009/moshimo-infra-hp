@@ -1,0 +1,48 @@
+let QK=1;
+function smooth(P,closed=true,step=7){step*=QK;
+  const n=P.length,out=[],m=closed?n:n-1,g=i=>closed?P[(i+n)%n]:P[clamp(i,0,n-1)];
+  for(let i=0;i<m;i++){const p0=g(i-1),p1=g(i),p2=g(i+1),p3=g(i+2),d=Math.hypot(p2[0]-p1[0],p2[1]-p1[1]);if(d<.01)continue;
+    const k=Math.max(1,Math.ceil(d/step));
+    const sc=(a,b,c)=>{let tx=(c[0]-a[0])/2,ty=(c[1]-a[1])/2;const L=Math.hypot(tx,ty);if(L>d){tx*=d/L;ty*=d/L}return[tx,ty]};
+    const m1=p1[2]?[p2[0]-p1[0],p2[1]-p1[1]]:sc(p0,p1,p2),m2=p2[2]?[p2[0]-p1[0],p2[1]-p1[1]]:sc(p1,p2,p3);
+    for(let j=0;j<k;j++){const u=j/k,u2=u*u,u3=u2*u,a=2*u3-3*u2+1,b=u3-2*u2+u,c=-2*u3+3*u2,e=u3-u2;
+      out.push([a*p1[0]+b*m1[0]+c*p2[0]+e*m2[0],a*p1[1]+b*m1[1]+c*p2[1]+e*m2[1]])}}
+  if(!closed)out.push(P[n-1].slice(0,2));return out}
+// ---------- cut-paper touch: clean edges, hard planes of shade, thin warm rims, torn clouds, washi fibre ----------
+C.SKY1='#1b2212';C.SKY2='#56642d';C.CLOUD='#a7a648';C.CLOUDD='#74792f';C.SUN='#f4e0b0';C.RIM='#f0bd62';
+function rough(Q,amp,seed,closed=true){if(!amp)return Q;const N=normals(Q,closed),k=Math.min(amp,7)*.3;return Q.map((p,i)=>{const s=N[i][2],d=k*(.8*vn(s/120,seed)+.3*vn(s/34,seed+7)+.28*vn(s/80,seed+101+BOIL*17));return[p[0]+N[i][0]*d,p[1]+N[i][1]*d]})}
+function inkQ(Q,w,o={}){const n=Q.length;if(n<2)return;const N=normals(Q,false),L=N[n-1][2],t0=o.t0??.25,t1=o.t1??.25,tl=Math.min(o.tl||70,L*.45),W0=Math.max(1.1,w*(o.col?.74:.5)),A=[],B=[];
+  for(let i=0;i<n;i++){const d=N[i][2],k=Math.min(lerp(t0,1,clamp(d/tl)),lerp(t1,1,clamp((L-d)/tl))),j=.35*vn(d/90,(o.seed??3)+60+BOIL*13),ww=Math.max(.5,W0*k)/2,x=Q[i][0]+N[i][0]*j,y=Q[i][1]+N[i][1]*j;A.push([x+N[i][0]*ww,y+N[i][1]*ww]);B.push([x-N[i][0]*ww,y-N[i][1]*ww])}
+  trace(A.concat(B.reverse()));ctx.fillStyle=o.col||C.INK;ctx.fill()}
+function outline(Q,w=5,o={}){trace(Q);ctx.lineJoin='round';ctx.lineWidth=Math.max(1,w*.42);ctx.strokeStyle=o.col||C.INK;ctx.stroke()}
+function rim(Q,col,w,dir,o={}){const N=normals(Q,true),n=Q.length,cw=area(Q)>0?1:-1,I=[],th=o.th??.25,ww0=w>=22?w*.55:clamp(w*.46,2,8);for(let i=0;i<n;i++){const f=clamp((N[i][0]*cw*dir[0]+N[i][1]*cw*dir[1]-th)/.35);const ww=ww0*io(f);I.push([Q[i][0]-N[i][0]*cw*ww,Q[i][1]-N[i][1]*cw*ww])}
+  clip(Q,()=>{ctx.beginPath();Q.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();I.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fillStyle=col==C.GOLD?C.RIM:col;ctx.fill('evenodd')})}
+// one torn edge from (0,0) to (len,0): long rise, sharp tip, short bite back
+function tornEdge(len,h,n,seed){const P=[],yb=u=>-h*Math.pow(Math.sin(Math.PI*clamp(u*.94+.03)),.5)*(.62+.42*vn(u*3.1+seed,seed)+.2*vn(u*9,seed+2)),s=len/n;let x=0;for(let i=1;i<=n;i++){const u=(i-.25+.5*h1(seed+i*7))/n,X=len*Math.min(.96,u),m=(x+X)/2;P.push([m,yb(m/len)-h*.06]);if(i==n)break;
+    if(h1(seed+i*11)<.72){const k=.35+.65*h1(seed+i*5);P.push([X-s*.1,yb(u)-h*.03]);P.push([X+s*.34*k,yb(u)-h*.2*k,1]);P.push([X-s*.02,yb(u)+h*.12*k]);P.push([X-s*.16*k,yb(u)+h*.2*k,1]);x=X-s*.1}else x=X}return P}
+function tornPts(len,h,seed,n){const m=n||Math.max(4,Math.round(len/h*1.15)),a=tornEdge(len,h*.55,m,seed),b=tornEdge(len,h*.5,m,seed+50).map(p=>[len-p[0],-p[1],p[2]]);return[[0,0,1],...a,[len,0,1],...b].map(p=>[p[0]-len/2,p[1],p[2]])}
+function torn(x,y,len,h,rot,col,seed,o={}){at(x,y,1,()=>{const Q=smooth(tornPts(len,h,seed,o.n),true,9);ctx.beginPath();Q.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();
+    const m=o.holes??(h>70?2:0);for(let k=0;k<m;k++){const hx=(h1(seed+k*5+2)-.5)*len*.55,hy=(h1(seed+k*5+3)-.5)*h*.22,H=smooth(tornPts(len*(.13+.12*h1(seed+k)),h*(.2+.1*h1(seed+k+4)),seed+k*9+5,3),true,9).reverse();H.forEach((p,i)=>i?ctx.lineTo(p[0]+hx,p[1]+hy):ctx.moveTo(p[0]+hx,p[1]+hy));ctx.closePath()}
+    ctx.fillStyle=col;ctx.fill('evenodd');if(h>24&&o.line!==0){ctx.lineWidth=1.5;ctx.strokeStyle=o.lc||'rgba(20,24,10,.30)';ctx.stroke()}},rot)}
+// a drifting field of cloud bands. L: [x,y,len,h,colour,speed,seed]
+function clouds(t,L,ang=-.3){const c=Math.cos(ang),s=Math.sin(ang);for(const[x,y,len,h,col,v,sd,o]of L)torn(x+t*v*c,y+t*v*s,len,h,ang+vn(sd,3)*.05,col,sd,o)}
+function sky(a,b,y0=0,y1=700){const g=ctx.createLinearGradient(0,y0,0,y1);g.addColorStop(0,a);g.addColorStop(1,b);ctx.fillStyle=g;ctx.fillRect(-600,-600,W+1200,H+1200)}
+// what used to be bristle marks is now a torn sliver along the same path
+function dry(P,w,col,o={}){const Q=smooth(P,false,8),N=normals(Q,false),n=Q.length,L=N[n-1][2]||1,s=o.seed??9,A=[],B=[],d=Math.min(1,(o.d??.5)*1.15),g=Math.max(150,L/3.2,(o.run||70)*1.8);
+  const edge=(k,sg)=>{const u=N[k][2]/L,e=Math.pow(Math.sin(Math.PI*clamp(u)),.5),z=N[k][2]/g+h1(s+sg)*9,f=z%1,m=.5+.4*vn(z*1.6,s+sg);return w*.5*d*e*(m+.34*(f>.86?(1-f)/.14:0)*h1(Math.floor(z)+s+sg))};
+  for(let i=0;i<n;i++){const a=edge(i,1),b=edge(i,-1);A.push([Q[i][0]+N[i][0]*a,Q[i][1]+N[i][1]*a]);B.push([Q[i][0]-N[i][0]*b,Q[i][1]-N[i][1]*b])}trace(A.concat(B.reverse()));ctx.fillStyle=col;ctx.fill()}
+// hatching becomes one or two hard planes of shade
+function scrib(x,y,w,h,ang,col,o={}){const s=o.seed??21;ctx.save();ctx.globalAlpha*=.8;const a=.3+.25*h1(s),b=.62+.25*h1(s+1);if(h>w*1.8||w>h*1.8){const v=h>w;const q=(u,r)=>v?[x+w*r,y+h*u,1]:[x+w*u,y+h*r,1];fill([q(a,0),q(a+.16,1),q(b+.1,1),q(b,0)],col,{seed:s,amp:2})}else fill([[x+w*a,y-4,1],[x+w*(a+.12),y+h*.35],[x+w*(a-.02),y+h*.55,1],[x+w*(a+.2),y+h+4,1],[x+w+6,y+h+4,1],[x+w+6,y-4,1]],col,{seed:s,amp:2});ctx.restore()}
+function island(x,y,w,h,seed,col,o={}){const P=[[x-w/2,y+3,1]],n=o.n||7,T=[];for(let i=1;i<n;i++){const u=i/n,e=Math.pow(Math.sin(Math.PI*Math.pow(u,o.sk||1)),o.pw||1.1);P.push([x-w/2+w*u,y-h*e*(.82+.32*vn(i*1.3,seed))]);T.push(P[P.length-1])}P.push([x+w/2,y+3,1]);
+  const Q=fill(P,col,{seed,amp:o.amp??2}),r=(o.dir||[.8])[0]<0?-1:1;clip(Q,()=>{if(o.tex){const pk=T.reduce((a,p)=>p[1]<a[1]?p:a);for(let k=0;k<3;k++){const X=pk[0]-r*w*(.02+.17*k),tp=y-h*(.95-.28*k);fill([[X,tp-h*.3,1],[X+r*w*.06,tp+h*.24],[X-r*w*.01,tp+h*.34,1],[X+r*w*.1,y+6,1],[X-r*w*.2,y+6,1],[X-r*w*.13,tp+h*.3,1]],o.tex,{seed:seed+k,amp:2})}}else if(w>150){ctx.globalAlpha=.16;fill([[x-r*w*.04,y-h*1.4,1],[x+r*w*.03,y-h*.55],[x-r*w*.04,y-h*.35,1],[x+r*w*.08,y+6,1],[x-r*w*.6,y+6,1],[x-r*w*.6,y-h*1.4,1]],C.INK,{seed:seed+4,amp:2});ctx.globalAlpha=1}if(o.lit)rim(Q,o.lit,Math.min(20,o.lw||18),o.dir||[.8,-.5],{seed,th:.1})});return Q}
+// niwaki cloud: dark mass, one lit plane with a toothed lower edge, needle tufts on the crown
+function pad(cx,cy,w,h,seed,o={}){const P=[],n=Math.max(7,Math.round(w/44)),sw=o.sway||0,ld=(o.ld??.3)>=0?1:-1;for(let i=0;i<=n;i++){const a=Math.PI*(1-i/n);P.push([cx+Math.cos(a)*w/2*(1+.05*vn(i,seed))+sw*Math.sin(a),cy-Math.pow(Math.sin(a),.75)*h*(.86+.3*vn(i*1.7,seed+1))])}const top=P.slice();
+  const m=Math.max(3,Math.round(n*.6));for(let i=1;i<m;i++)P.push([cx+w/2-w*i/m,cy+h*(.16+.12*vn(i*2,seed+3))]);
+  const T=Math.round(w/7),nw=clamp(w/130,1.1,3.2);for(let i=0;i<T;i++){const u=(i+.5)/T,a=Math.PI*(1-u),x=cx+Math.cos(a)*w*.485+sw*Math.sin(a),y=cy-Math.pow(Math.sin(a),.75)*h*.86,l=Math.min(o.nl||22,w*.085+5)*(.5+.55*h1(seed+i*3)),an=-Math.PI/2+(u-.5)*1.5+(h1(seed+i)-.5)*.5+vn(i,BOIL+5)*.03;ctx.beginPath();ctx.moveTo(x-nw,y+6);ctx.lineTo(x+Math.cos(an)*l,y+Math.sin(an)*l);ctx.lineTo(x+nw,y+6);ctx.fillStyle=(u-.5)*ld>-.1&&i%3?(w<330?(o.mid||C.MOSS):(o.lit||C.SAGE)):(o.col||C.NIGHT);ctx.fill()}
+  const Q=fill(P,o.col||C.NIGHT,{seed,amp:3});clip(Q,()=>{const k=w/2,L=[];const q=(u,v)=>[cx+ld*u*k+sw,cy-v*h,1];const nt=Math.max(4,Math.round(w/52));L.push(q(-.62,1.5),q(1.2,1.5),q(1.2,.1));for(let i=0;i<nt;i++){const u=lerp(1.0,-.6,(i+.5)/nt),v=lerp(.2,.95,(i+.5)/nt);L.push(q(u+.03,v-.16-.12*h1(seed+i)));L.push(q(u-.05,v+.14))}
+      fill(L,o.mid&&o.mid!=C.DARK&&o.mid!=C.INK?o.mid:(o.lit==C.OLV?'#2f3820':C.MOSS),{seed:seed+5,amp:1});const L2=[q(.02,1.5),q(1.2,1.5),q(1.2,.42)];for(let i=0;i<nt-1;i++){const u=lerp(.95,.08,(i+.5)/(nt-1)),v=lerp(.5,1.02,(i+.5)/(nt-1));L2.push(q(u+.02,v-.1-.1*h1(seed+i+8)));L2.push(q(u-.04,v+.1))}ctx.globalAlpha=.75;fill(L2,o.lit||C.SAGE,{seed:seed+6,amp:1});ctx.globalAlpha=1});return Q}
+function initGrain(){for(let g=0;g<4;g++){const c=document.createElement('canvas');c.width=c.height=768;const x=c.getContext('2d'),r=rng(900+g);const im=x.createImageData(768,768);for(let i=0;i<768*768;i++){const v=(r()+r())/2-.5,d=v>0;im.data[i*4]=d?252:8;im.data[i*4+1]=d?244:9;im.data[i*4+2]=d?214:4;im.data[i*4+3]=Math.abs(v)*(d?54:78)}x.putImageData(im,0,0);
+    x.lineCap='round';for(let i=0;i<15000;i++){const X=r()*768,Y=r()*768,a=r()*TAU,l=5+r()*10,b=(r()-.5)*9,li=r()<.5;x.strokeStyle=li?`rgba(255,240,205,${(.018+r()*.042).toFixed(3)})`:`rgba(8,10,3,${(.018+r()*.042).toFixed(3)})`;x.lineWidth=1.1+r()*1.9;for(const ox of[0,X>740?-768:X<28?768:0])for(const oy of[0,Y>740?-768:Y<28?768:0]){x.beginPath();x.moveTo(X+ox,Y+oy);x.quadraticCurveTo(X+ox+Math.cos(a)*l*.5-Math.sin(a)*b,Y+oy+Math.sin(a)*l*.5+Math.cos(a)*b,X+ox+Math.cos(a)*l,Y+oy+Math.sin(a)*l);x.stroke();if(!oy&&oy===0&&!(Y>740||Y<28))break}}GR.push(c)}}
+function grain(k=1){ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=k;ctx.fillStyle=ctx.createPattern(GR[BOIL%4],'repeat');ctx.fillRect(0,0,W,H);ctx.restore()}
+const band=(P,w0,w1,col,sd=1)=>limb(P,w0,w1,col,{seed:sd,ink:0,flat:true,amp:1});
+function streak(u,x0,x1,w,lean,col=C.CREAM,a=1){if(u<=0||u>=1)return;const x=lerp(x0,x1,u);ctx.save();ctx.globalAlpha*=a*.9;const q=(o,k)=>{ctx.beginPath();ctx.moveTo(x+o,-80);ctx.lineTo(x+o+w*k,-80);ctx.lineTo(x+o+w*k*1.25+lean,1180);ctx.lineTo(x+o+lean,1180);ctx.fillStyle=col;ctx.fill()};q(-w,1.5);q(w*.9,.22);ctx.restore()}
