@@ -14,3 +14,9 @@ Two versions: non-verbal (music and effects only) and English narration with cap
 Narration: "Sixty-six million years ago, one rock came too close. It ended their world. It began ours."
 
 Licence note: the continents are today's (NASA Blue Marble / Black Marble, via the three-globe package), not a Cretaceous map.
+
+## 修正（衝突後）
+
+- 粉塵と衝撃波は衝突地点に固定し、地球と一緒に回る。6.5秒から輪郭が崩れて全球へ広がり、回転が始まる7.7秒より前に消える。
+- 塵は緯度ごとに流れて形を変え、カウンターが動き出すころ（8.3秒）にはほぼ晴れる。火の光は7.8秒までに消える。
+- 雲は時間経過のあいだに別の空模様へ入れ替わる。

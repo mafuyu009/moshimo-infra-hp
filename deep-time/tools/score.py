@@ -39,7 +39,7 @@ mus+=br*env([(7.8,0),(9.1,.9),(9.5,1),(9.86,.75),(10,0)])*.115
 def tick(f,d=.05): return np.sin(2*np.pi*f*T(d))*np.exp(-T(d)*90)+.25*rng.normal(size=int(d*SR))*np.exp(-T(d)*260)
 oo=lambda k,p:1-(1-np.clip(k,0,1))**p; tm=np.linspace(0,1.75,8000); v=1+65*oo(tm/1.75,2.6)
 for q in range(3,67,3): put(fx,tick(1900),tm[np.searchsorted(v,q)] if q<=66 and np.searchsorted(v,q)<8000 else 1.75,.055,rng.uniform(-.4,.4))
-ts=np.linspace(8.15,9.12,8000); k=(ts-8.15)/.97; v=66*(1-k*k*(3-2*k))
+ts=np.linspace(8.30,9.12,8000); k=(ts-8.30)/.82; v=66*(1-k*k*(3-2*k))
 for q in range(64,0,-3): put(fx,tick(2300),ts[np.searchsorted(-v,-q)],.050,rng.uniform(-.4,.4))
 def boom(f0,f1,d,dec,drive=2.):
     t=T(d); f=f1+(f0-f1)*np.exp(-t*9); return np.tanh(np.sin(2*np.pi*np.cumsum(f)/SR)*np.exp(-t*dec)*drive)

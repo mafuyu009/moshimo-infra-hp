@@ -30,7 +30,7 @@ const face = new FontFace('Arch', 'url(assets/archivo.woff2)', { weight: '100 90
 
 const U = {}; const u = (k, v) => U[k] = { value: v };
 u('uCam', v3()); u('uR', v3()); u('uU', v3()); u('uF', v3()); u('uSun', v3()); u('uSunL', v3()); u('uW', 1); u('uI', geo(21.3, -89.5)); u('uTan', .4); u('uAsp', ASP); u('uT', 0); u('uDustA', 0); u('uDustT', 0); u('uCore', 0); u('uVeil', 0); u('uVeilA', 0);
-u('uN3', n3); u('uRot', new THREE.Matrix3()); u('uDay', day); u('uNight', night); u('uCloud', cloud); u('uDust', rtDust.texture); u('uStars', 1); u('uLights', 0); u('uHaze', 1); u('uSunI', 7); u('uSunSize', .006); u('uStreak', 0); u('uPix', 0); u('uShock', 0); u('uExp', 1); u('uBolA', v3()); u('uBolB', v3()); u('uBol', 0);
+u('uN3', n3); u('uRot', new THREE.Matrix3()); u('uDay', day); u('uNight', night); u('uCloud', cloud); u('uDust', rtDust.texture); u('uStars', 1); u('uLights', 0); u('uHaze', 1); u('uSunI', 7); u('uSunSize', .006); u('uStreak', 0); u('uPix', 0); u('uShock', 0); u('uExp', 1); u('uBolA', v3()); u('uBolB', v3()); u('uBol', 0); u('uDis', 0); u('uStr', 1); u('uShear', 0); u('uEmb', 0); u('uWx', v3());
 const tri = new THREE.PlaneGeometry(2, 2), oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const quad = fs => { const s = new THREE.Scene(); const m = new THREE.Mesh(tri, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: fs, uniforms: U, depthTest: false, depthWrite: false })); m.frustumCulled = false; s.add(m); return s; };
 const sDust = quad(DUST), sSpace = quad(SPACE);
@@ -80,7 +80,7 @@ const shake = (t, a) => [a * (Math.sin(t * 61) + .6 * Math.sin(t * 97 + 1)), a *
 
 let useRock = false;
 function scene(t) {
-  Object.assign(U.uT, { value: t }); for (const k of ['uDustA', 'uDustT', 'uCore', 'uVeil', 'uVeilA', 'uShock', 'uBol', 'uLights']) U[k].value = 0;
+  Object.assign(U.uT, { value: t }); for (const k of ['uDustA', 'uDustT', 'uCore', 'uVeil', 'uVeilA', 'uShock', 'uBol', 'uLights', 'uDis', 'uShear', 'uEmb']) U[k].value = 0; U.uStr.value = 1; U.uWx.value.set(0, 0, 0); U.uI.value.copy(I);
   U.uStars.value = 1; U.uHaze.value = 1; U.uSunI.value = 2.2; U.uExp.value = 1; U.uRot.value.identity(); F.uFlash.value = 0; F.uCA.value = .006; F.uFade.value = 1; F.uStreakC.value.set(.35, .55, .8); bloom.strength = .20; bloom.radius = .7; bloom.threshold = 1; useRock = false; heat.value = 0;
   if (t < CUT.fall) shot1(t); else if (t < CUT.hit) shot2(t); else shot34(t);
 }
@@ -110,7 +110,8 @@ function shot2(t) {
   const ig = ss(k, .40, .72); U.uBol.value = ig * mix(.35, 1.6, ss(k, .6, 1)) * (1 + .18 * Math.sin(t * 83) * ig); const bx = hx * ASP, by = hy; const hd = mix(.010, .030, ss(k, .5, 1)); U.uBolB.value.set(bx, by, hd); const L = .95 * ss(k, .46, .95); U.uBolA.value.set(bx - .30 * L - .001, by + .92 * L + .002, 0);
   F.uFlash.value = ss(k, .955, 1) * .75; bloom.strength = mix(.20, .34, ig); U.uExp.value = mix(1, .82, ss(k, .7, .95));
 }
-const I = U.uI.value;
+const I = U.uI.value.clone(), YUP = v3(0, 1, 0);
+const SKY = [0, 2.5, -1.4, 1.2, 0]; // longitude offsets of successive cloud maps through the time lapse
 function shot34(t) {
   const T = t - CUT.hit, q = ss(t, 7.35, 9.45), p = pr(t, CUT.hit, 7.6);
   // camera: oblique over the impact, one continuous pull back to the whole globe
@@ -124,11 +125,15 @@ function shot34(t) {
   // sun: high over the impact, then low on the right so the last frame carries a terminator
   const sa = I.clone().addScaledVector(s0, .62).addScaledVector(n0, .42).normalize(), sb = v3(.95, .16, -.20).normalize(); U.uSunL.value.copy(sa).lerp(sb, ss(t, 7.6, 9.1)).normalize(); U.uSun.value.copy(U.uSunL.value);
   // planet spin: 66 million years of days, landing on Japan
-  const yaw0 = 0, yawEnd = (150 + 90 - 720) * D; const spin = ss(t, 7.55, 9.7) ** .8; const yaw = mix(yaw0, yawEnd, spin) + T * .006 * (1 - spin); U.uRot.value.setFromMatrix4(new THREE.Matrix4().makeRotationY(yaw));
+  const yaw0 = 0, yawEnd = (150 + 90 - 720) * D; const spin = ss(t, 7.72, 9.75) ** .8; const yaw = mix(yaw0, yawEnd, spin) + T * .006 * (1 - spin); U.uRot.value.setFromMatrix4(new THREE.Matrix4().makeRotationY(yaw)); U.uI.value.copy(I).applyAxisAngle(YUP, -yaw); // the impact site turns with the planet
   U.uSunI.value = mix(2.5, 2.5, q); U.uHaze.value = mix(1.7, 1.2, q); U.uStars.value = .8;
-  const fadeD = 1 - ss(t, 7.85, 8.35); U.uDustA.value = fadeD > 0 ? .03 + .30 * oo(pr(T, 0, 3.4), 2.1) : 0; U.uDustT.value = T; U.uCore.value = (2.2 * Math.exp(-T * 2.2) + .95) * fadeD; if (fadeD < 1) U.uDustA.value *= mix(.9, 1, fadeD);
+  // the blast: a plume until ~6.6 s, then it overruns its own edge, tears apart and is gone before the planet starts to turn
+  const base = .03 + .30 * oo(pr(T, 0, 3.4), 2.1), go = pr(t, 6.45, 7.75), A = base + 1.55 * go ** 2.1, dis = ss(t, 6.55, 7.68);
+  U.uDustA.value = dis < 1 ? A : 0; U.uStr.value = A / base; U.uDis.value = dis; U.uDustT.value = T; U.uCore.value = (2.2 * Math.exp(-T * 2.2) + .95) * (1 - ss(t, 6.5, 7.4));
   U.uShock.value = .05 + .50 * T; if (T > 2.4) U.uShock.value = 0;
-  U.uVeil.value = mix(-.2, 4.2, ss(t, 7.15, 8.45)); U.uVeilA.value = ss(t, 7.15, 7.6) * (1 - ss(t, 8.45, 9.15));
+  // the dust settles within a decade, so the sky is clear again before the counter has lost its first few million years
+  U.uVeil.value = mix(-.1, 4.4, ss(t, 6.55, 7.95)); U.uVeilA.value = ss(t, 6.6, 7.35) * (1 - ss(t, 7.95, 8.75)); U.uShear.value = 1.5 * pr(t, 6.9, 8.7) ** 1.5; U.uEmb.value = ss(t, 6.9, 7.2) * (1 - ss(t, 7.35, 7.8));
+  { const x = cl(pr(t, 7.9, 9.62)) * 3.9999, i = Math.floor(x); U.uWx.value.set(SKY[i], SKY[i + 1], t < 7.9 ? 0 : ss(x - i, .15, .85)); if (t >= 9.62) U.uWx.value.set(0, 0, 0); }
   U.uLights.value = ss(t, 8.85, 9.5);
   F.uFlash.value = Math.exp(-T * 15) * 1.0; F.uCA.value = .006 + .10 * Math.exp(-T * 4.5); bloom.strength = .20 + .35 * Math.exp(-T * 3); U.uExp.value = mix(.90, 1, q); F.uStreakC.value.set(0, 0, 0);
 }
@@ -137,7 +142,7 @@ function shot34(t) {
 function label(t) {
   let v = null, a = 1;
   if (t < CUT.fall) { v = mix(1, 66, oo(pr(t, 0, 1.75), 2.6)); a = 1 - ss(t, CUT.fall - .12, CUT.fall); }
-  else if (t > 7.7) { v = mix(66, 0, ss(t, 8.15, 9.12)); a = ss(t, 7.75, 8.05); }
+  else if (t > 7.7) { v = mix(66, 0, ss(t, 8.30, 9.12)); a = ss(t, 7.75, 8.05); }
   if (v === null || a <= 0) return;
   { const y = H * .765, gr = ctx.createLinearGradient(0, y - 150 * S, 0, y + 150 * S), k = a * (t < CUT.fall ? .62 : .30); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(.5, `rgba(0,0,0,${k})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.fillRect(0, y - 150 * S, W, 300 * S); } const px = 47 * S, y = H * .775; ctx.save(); ctx.font = `330 expanded ${px}px Arch`; ctx.letterSpacing = `${px * .17}px`; ctx.textBaseline = 'alphabetic'; ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 14 * S; ctx.fillStyle = '#f4f1ea';
   const gone = ss(t, 9.03, 9.11), to = ss(t, 9.12, 9.26), dw = ctx.measureText('0').width, word = 'MILLION YEARS AGO', ww = ctx.measureText(word).width, sp = px * .42, tot = dw * 2 + sp + ww, x0 = (W - tot + px * .17) / 2;
@@ -148,7 +153,7 @@ function label(t) {
   if (to > 0) { ctx.save(); ctx.font = `330 expanded ${px}px Arch`; const ls = mix(.52, .34, oo(pr(t, 9.08, 10), 3)) * px; ctx.letterSpacing = `${ls}px`; ctx.fillStyle = '#f4f1ea'; ctx.globalAlpha = to; const w = ctx.measureText('TODAY').width; ctx.fillText('TODAY', (W - w + ls) / 2, y); ctx.restore(); }
 }
 
-const blur = t => +qs.get('mb') === 0 ? 1 : t < CUT.fall ? 2 : t < CUT.hit ? (t > 4.2 ? 4 : 2) : t < 5.7 ? 3 : t < 7.6 ? 1 : t < 9.5 ? 6 : 2;
+const blur = t => +qs.get('mb') === 0 ? 1 : t < CUT.fall ? 2 : t < CUT.hit ? (t > 4.2 ? 4 : 2) : t < 5.7 ? 3 : t < 6.7 ? 1 : t < 7.6 ? 3 : t < 9.5 ? 6 : 2;
 window.seek = t => {
   const N = blur(t), sh = .5 / 30; // 180 degree shutter
   R.setRenderTarget(rtMix); R.setClearColor(0, 0); R.clear(); U.uW.value = 1 / N;
