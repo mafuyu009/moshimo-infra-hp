@@ -194,6 +194,7 @@ python3 film.py render out --metal                                    # 金属�
 - 動きのぶれ（`zoom.blur`、計算は `engine.c` の `zblur`）は、地面に沿って重ねる。降りている間だけ。1コマ約2.5秒。`engine.c` を直したら `engine.so` を作り直す。
 - 国境線は引かない。海岸線は国や地域で区別せず、同じ明るさで描く。
 - 音は `FILM_OPEN=japan EP=題材 python3 zoom.py editor/edit_metal*.json editor/edit_japan*.json` → `editor/render.py --audio`。v2の音だけで、落ちていく風・写真の切り替わり・着地を1つずつ足し、粒の音を粒の新しい時刻へ動かす。変わるのは頭の7秒まで。
+- 試作の音は `versions/trial_japan_*.m4a`。
 - 冒頭だけ描くときは、完成版のコマを `OUT/frames` に置いて（リンクでよい）`film.py render OUT --scenes hook`。
 - 出典に次を足す: 国土地理院「全国ランドサットモザイク画像」を加工して作成。データソース：Landsat8画像（GSI,TSIC,GEO Grid/AIST）, Landsat8画像（courtesy of the U.S. Geological Survey）, 海底地形（GEBCO）
 
