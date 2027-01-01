@@ -75,6 +75,10 @@ if EP == "kagawa": X = None
 else: import importlib; X = importlib.import_module(EP); CUTS, SWEEP = X.CUTS, X.SWEEP          # 2本目からは、場面ごとの絵と文字を題材のファイルに書く
 
 
+OPEN = os.environ.get("FILM_OPEN", D.get("open", "site"))                # japan: 日本列島から寄る  site: 現地の上空から始める
+if OPEN == "japan": import zoom as zm; zm.retime(D, CUTS[0]); lk.DIVE = True
+
+
 def cut_at(t):
     b = min(max(t, 0), DUR - 1e-6) / BEAT
     return next(c for c in CUTS if c[0] <= b < c[1])
@@ -86,7 +90,7 @@ def cam(t):
     elif m == 2: u = u ** 2.2
     elif c[0] == 0: u = u * u * (3 - 2 * u) if TH else 1 - (1 - u) ** 2.1      # 海図では、高い所から見た塗り地図を少し長く見せてから降りる
     a, b = c[2], c[3]
-    az, el, di, x, y, z, cy, foc = (p + (q - p) * u if i != 2 else p * (q / p) ** u for i, (p, q) in enumerate(zip(a, b)))
+    az, el, di, x, y, z, cy, foc = zm.pose(c, min(1, max(0, t / BEAT / c[1]))) if OPEN == "japan" and c[0] == 0 else (p + (q - p) * u if i != 2 else p * (q / p) ** u for i, (p, q) in enumerate(zip(a, b)))
     az, el = math.radians(az), math.radians(el)
     tgt = np.array([x, y, z], F); eye = tgt + di * np.array([math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)], F)
     f = (tgt - eye) / di; r = np.cross(f, [0, 0, 1]); r /= np.linalg.norm(r); v = np.cross(r, f)
@@ -182,14 +186,17 @@ def plate(shot_, i):
     m = np.maximum(x.max(-1, keepdims=True), 1e-4); x = x * (g * .62 * (1 - np.exp(-1.5 * m)) / .777 / m); return ch.metal(x * 1.22, scene(i / FPS), shot_, i / FPS, cam(i / FPS)) if TH else x
 
 
+JOIN = 9801.0
 def photo(img, c, p, al):
     """街と体育館の形に写真を貼る。壁は面の向きで暗くする"""
+    if c["dist"] > 16000: img[:] = zm.paint(c, W, H, lk.bil); return zm.lines(img, c, draw_lines)
     zb, sh = np.full((H, W), 1e9, F), np.ones((H, W, 3), F)
     for T, n in ((G["T"], G["Tn"]), (G["ship"].tri, None)) + (((rl.R["hill"], None),) if PL.get("isle") else ()):
         if n is None: n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); n = n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-9)
         q = view(T.reshape(-1, 3), c).reshape(-1, 3, 3); ok = (q[..., 2] > 2).all(1); s = .42 + .72 * np.abs(n[ok] @ np.array([.30, .52, .80], F)) ** 1.0
         v = ca(scr(q[ok], c).reshape(-1, 9)); L.raster(len(v), fp(v), fp(ca(np.repeat(s[:, None], 3, 1))), W, H, fp(sh), fp(zb))
     im = lk.drape(p["src"], zb, sh, c, W, H, p.get("gain", 1.0)); img += ((ch.tint(im * 1.25) if TH else im) - img) * al
+    if c["dist"] > JOIN: k = float(ss(math.log2(c["dist"] / JOIN), .05, .70)); img += (zm.paint(c, W, H, lk.bil) - img) * k; zm.lines(img, c, draw_lines)
 
 
 def court_a(t):
@@ -554,7 +561,7 @@ def hud(img, t, i, c, nm):
     uu = t - SC[nm][0] if t > .5 else 9
     text(img, f"{k:02d}/{len(no):02d} {lab}" if k else lab, X1, 320, 30, "s", ORG, align="r", u=uu, seed=2)
     text(img, f"{D['obj']['lat']:.4f} N {D['obj']['lon']:.4f} E", X1, 368, 26, "m", DIM, align="r")
-    text(img, f"HDG {c['hdg']:05.1f}", X1, 404, 26, "m", DIM, align="r")
+    text(img, f"HDG {c['hdg'] if c['hdg'] < 359.95 else 0:05.1f}", X1, 404, 26, "m", DIM, align="r")
     if nm in ("hook", "last", "court"): text(img, f"BLDG {G['near']} IN 300 M" if "near" not in D else G["near"], X1, 440, 26, "m", DIM, align="r")
     # 左の高度計: 仮想カメラの高さ
     if nm in ("hook", "id", "log", "last"):
@@ -562,9 +569,9 @@ def hud(img, t, i, c, nm):
         yp = y0 + (y1 - y0) * min(1.04, c["alt"] / top)
         for q in range(0, 5):
             y = y0 + (y1 - y0) * q / 4
-            if -14 < yp - y < 44 or X and nm == "last" and q == 0: continue
+            if c["alt"] >= 9990 or -14 < yp - y < 44 or X and nm == "last" and q == 0: continue
             line(img, (X0 - 22, y), (X0 - 6, y), 2, GREY, .8); text(img, f"{int(top * q / 4)}" if q else "0 GL", X0, y + 8, 22, "m", GREY, .85)
-        y = yp; line(img, (X0 - 26, y), (X0 + 62, y), 3, ORG); text(img, f"ALT {c['alt']:06.1f} M", X0, y - 12, 24, "m", ORG)
+        y = yp; line(img, (X0 - 26, y), (X0 + 62, y), 3, ORG); text(img, f"ALT {c['alt']:06.1f} M" if c["alt"] < 9990 else f"ALT {c['alt'] / 1000:,.0f} KM", X0, y - 12, 24, "m", ORG)
     # 左下: 進行表
     if ph < .3 and nm not in ("last", "log", "court") and not (nm == "form" and t - SC["form"][0] > (.26 if X else .45)):
         y = 1540; text(img, "BRIEFING", X0, y - 6, 24, "m", GREY); line(img, (X0, y + 8), (X0 + 420, y + 8), 1.4, GREY, .6)
@@ -614,9 +621,9 @@ def overlay(img, t, i, c, nm):
         plates(img, h["a"], 60, 690, 88, 9 if t < 2 * BAR else 0); plates(img, h["b"], 60, 822, 88, 9)
         if a > 4 * BEAT: plates(img, h["c"], 60, 954, 72, a - 4 * BEAT)
         x0, y0, x1, y1 = ship_box(c); e = eo((a % BAR) / .35); g = 60 * (1 - e) if t > .3 else 0
-        bracket(img, x0 - g, y0 - g, x1 + g, y1 + g, ORG, 1.0, w=4 if TH else 3)
+        bracket(img, x0 - g, y0 - g, x1 + g, y1 + g, ORG, 1.0, min(26, (x1 - x0) * .3) if OPEN == "japan" else 26, 4 if TH else 3)
         if TH: rect(img, x1 + 10, y0 - 6, x1 + 152, y0 + 26, ORG)
-        w = layout("SUBJECT", "s", 24, 0)[1]; r = x1 + 12 + w <= 1018 or EP != "hashima"; text(img, "SUBJECT", x1 + (18 if TH else 12) if r else x1, y0 + 18 if r else y0 - 12, 24, "s", INK if TH else ORG, align="l" if r else "r")
+        w = layout("SUBJECT", "s", 24, 0)[1]; r = x1 + 12 + w <= 1018 or EP != "hashima"; (c["alt"] > 9990 or OPEN == "japan" and t < CUTS[0][1] * BEAT) and rect(img, x1 + 4 if r else x1 - w - 8, y0 - 10 if r else y0 - 40, x1 + 20 + w if r else x1 + 8, y0 + 28 if r else y0 - 2, INK, .72); text(img, "SUBJECT", x1 + (18 if TH else 12) if r else x1, y0 + 18 if r else y0 - 12, 24, "s", INK if TH else ORG, align="l" if r else "r")
     if nm == "id": a -= 2 * BEAT
     if nm == "id" and a > 0:
         d = D["id"]; shade(img, 560, 900, .42, 130)
@@ -713,7 +720,9 @@ def overlay(img, t, i, c, nm):
 
 
 def frame(i):
-    t = i / FPS; img, c, nm = render3d(t); img = np.ascontiguousarray(post(img, t, i)); overlay(img, t, i, c, nm)
+    t = i / FPS; img, c, nm = render3d(t)
+    if OPEN == "japan" and t < CUTS[0][1] * BEAT: img = zm.blur(img, [cam(min(max(0, t + q / FPS), CUTS[0][1] * BEAT - 1e-4)) for q in (-.30, -.15, 0, .15, .30)], c, L, i)      # 降りている間だけ、動きのぶれ
+    img = np.ascontiguousarray(post(img, t, i)); overlay(img, t, i, c, nm)
     return Image.fromarray((np.clip(img, 0, 1) * 255 + .5).astype(np.uint8))
 
 

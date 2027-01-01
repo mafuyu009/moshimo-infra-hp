@@ -12,6 +12,7 @@ LINE, ORG = np.array([.80, .785, .73], F), np.array([1.0, .43, .19], F)
 N_CITY, N_SHIP, R_CITY = _P.get("n_city", 230000), 60000, 1150.0
 PH, Q = {}, {}
 LOOSE = _P["loose"]
+DIVE = False                                 # 日本列島から寄る冒頭（film.py が入れる）。降りきったあとに主役の粒が固まるので、重なりを抑える
 ISLE = float(_P.get("dense", 0))      # 街が狭くて粒が重なる題材で、画面の1画素あたりの明るさを抑える（小さいほど暗い。0 は使わない）
 
 
@@ -113,5 +114,5 @@ def grains(kind, a, img, zb, c, proj, draw, W, H):
         P, col, al = place(kind, w, a); p = proj(P, c); m = np.where((al > .01) & (p[:, 2] > 5) & (p[:, 0] > -30) & (p[:, 0] < W + 30) & (p[:, 1] > -30) & (p[:, 1] < H + 30))[0]
         if not len(m): continue
         p1 = proj(place(kind, w, a + 1 / 70, m)[0], c); p0 = p[m]; z = p0[:, 2]; r = np.clip((.20 if w == "c" else .13) * c["foc"] / z, .85, 2.6); fog = np.exp(-np.maximum(z - c["dist"], 0) / (c["dist"] * 1.2 + 700))
-        b = al[m] * fog * np.clip(r * r * 1.25, .75, 5) * ((1.45 if not ISLE else 1.45 * min(1.0, ISLE * (c["foc"] / c["dist"]) ** 2 / N_CITY)) if w == "c" else min(1.0, 2000 * (c["foc"] / c["dist"]) ** 2 / N_SHIP * (LOOSE[1] if kind == "drift" else 1)) * 1.1)
+        b = al[m] * fog * np.clip(r * r * 1.25, .75, 5) * (((1.45 * min(1.0, (c["foc"] / c["dist"]) ** 2 / 4) if kind == "form" and DIVE else 1.45) if not ISLE else 1.45 * min(1.0, ISLE * (c["foc"] / c["dist"]) ** 2 / N_CITY)) if w == "c" else min(1.0, (800 if kind == "form" and DIVE else 2000) * (c["foc"] / c["dist"]) ** 2 / N_SHIP * (LOOSE[1] if kind == "drift" else 1)) * 1.1)
         draw(p0, p1, np.asarray(col)[m] * b[:, None], r, img, zb)

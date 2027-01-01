@@ -140,3 +140,20 @@ void zlines(int n, const float *p, const float *col, const float *wd, const uint
     }
   }
 }
+
+/* 動きのぶれ: シャッターが開いている間の K 台のカメラで、同じ地面が画面のどこに見えるか（3x3行列 M）をたどり、n 回重ねる */
+void zblur(const float *img, int W, int H, const double *M, int K, int n, const float *jit, float *out) {
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+        float px[8], py[8], a[3] = {0, 0, 0}, tot = 0; int o = y * W + x;
+        for (int k = 0; k < K; k++) { const double *m = M + 9 * k; double w = m[6] * x + m[7] * y + m[8]; if (w < 1e-6 && w > -1e-6) w = 1e-6; px[k] = (m[0] * x + m[1] * y + m[2]) / w; py[k] = (m[3] * x + m[4] * y + m[5]) / w; }
+        for (int s = 0; s < n; s++) {
+            float t = (s + jit[o]) / n * (K - 1); int i = (int)t; if (i > K - 2) i = K - 2; t -= i;
+            float u = px[i] + (px[i + 1] - px[i]) * t - .5f, v = py[i] + (py[i + 1] - py[i]) * t - .5f, wt = (u >= -.5f && u < W - .5f && v >= -.5f && v < H - .5f) ? 1.f : 1e-4f;
+            if (!(u > 0)) u = 0; if (u > W - 1.01f) u = W - 1.01f; if (!(v > 0)) v = 0; if (v > H - 1.01f) v = H - 1.01f;
+            int i0 = (int)u, j0 = (int)v; float fx = u - i0, fy = v - j0; const float *p = img + 3 * (j0 * W + i0), *q = p + 3 * W;
+            for (int c = 0; c < 3; c++) a[c] += wt * ((p[c] * (1 - fx) + p[c + 3] * fx) * (1 - fy) + (q[c] * (1 - fx) + q[c + 3] * fx) * fy);
+            tot += wt;
+        }
+        for (int c = 0; c < 3; c++) out[3 * o + c] = a[c] / tot;
+    }
+}

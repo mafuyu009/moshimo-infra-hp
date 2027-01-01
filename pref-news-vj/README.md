@@ -186,6 +186,17 @@ python3 film.py render out --metal                                    # 金属�
 
 別の県では、`place.py` に場所と範囲を足す（衛星写真の座標の式も同じ所にある）。
 
+### 冒頭を日本列島から始める（試作。採用は未定）
+
+- `FILM_OPEN=japan` を付けて `film.py` を動かすと、高さ2,600kmの日本列島から4拍目（1.88秒）までに現地へ降りる。付けなければ、これまでどおり現地の上空9.8kmから始まる。採用するときは `topic_*.json` に `"open": "japan"` を書く。
+- カメラは `zoom.py`。高さの対数で加速と減速をつける（`A_`・`B_`。`A_` を上げると列島を長く見せる）。9.8kmより下は、これまでの冒頭と同じ道を通る。写真と粒が始まる時刻は、同じ高さで起きるように `retime()` が逆算する。
+- 絵は `EP=題材 python3 build_zoom.py fetch` → `build NE_DIR` で作る（`geo/zoom_*`）。現地を中心にした地図を、1段ごとに倍の広さで8枚重ねる。`cache/jpn.json` は Natural Earth の県の形から日本だけを抜いたもの。
+- 動きのぶれ（`zoom.blur`、計算は `engine.c` の `zblur`）は、地面に沿って重ねる。降りている間だけ。1コマ約2.5秒。`engine.c` を直したら `engine.so` を作り直す。
+- 国境線は引かない。海岸線は国や地域で区別せず、同じ明るさで描く。
+- 音は `FILM_OPEN=japan EP=題材 python3 zoom.py editor/edit_metal*.json editor/edit_japan*.json` → `editor/render.py --audio`。v2の音だけで、落ちていく風・写真の切り替わり・着地を1つずつ足し、粒の音を粒の新しい時刻へ動かす。変わるのは頭の7秒まで。
+- 冒頭だけ描くときは、完成版のコマを `OUT/frames` に置いて（リンクでよい）`film.py render OUT --scenes hook`。
+- 出典に次を足す: 国土地理院「全国ランドサットモザイク画像」を加工して作成。データソース：Landsat8画像（GSI,TSIC,GEO Grid/AIST）, Landsat8画像（courtesy of the U.S. Geological Survey）, 海底地形（GEBCO）
+
 ## 効果音のつけ方
 
 **土台（`score.py`）は v2 の音で確定。変えない。** 足したい音は `sfx_add.py` に書き、別の層として重ねる。

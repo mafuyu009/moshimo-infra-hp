@@ -42,6 +42,7 @@
 
 | 画面 | 写真 | 出典の書き方 |
 |---|---|---|
+| 冒頭 `SATELLITE 国土地理院 Landsat 8`（日本列島から寄る版だけ） | 地理院タイル「全国ランドサットモザイク画像」（ズーム9〜12）。色と明るさを調整し、沖合とほかの陸は暗い面にした。海岸線と県境の線は Natural Earth | 国土地理院（加工して作成）。データソース：Landsat8画像（GSI,TSIC,GEO Grid/AIST）, Landsat8画像（courtesy of the U.S. Geological Survey）, 海底地形（GEBCO） |
 | 冒頭 `SATELLITE 2026.12.4` | Sentinel-2 L2A（1画素10m） | Contains modified Copernicus Sentinel data 2026 |
 | `1960s`、記憶の場面の冒頭 | 地理院タイル ort_old10（1961〜69年）。人が暮らしていたころ | 国土地理院 |
 | `1970s` | 地理院タイル gazo1（1974〜78年）。無人になったころ | 国土地理院・国土交通省 |
