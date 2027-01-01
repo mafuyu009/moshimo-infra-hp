@@ -1,0 +1,6 @@
+__pycache__/
+# made by pieces.py
+data/mesh.bin
+data/pieces.bin
+data/field.bin
+data/world.json
