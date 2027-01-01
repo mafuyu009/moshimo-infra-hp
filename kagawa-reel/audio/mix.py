@@ -79,9 +79,27 @@ def gull(v=1):
     t=T(.34);f=1500+700*np.sin(np.pi*t/.34)-900*t;return np.sin(2*np.pi*np.cumsum(f)/SR+1.2*np.sin(2*np.pi*np.cumsum(f)/SR))*np.sin(np.pi*t/.34)*v
 for t,p,g in((.5,.5,.02),(.95,.5,.015),(4.6,-.5,.022),(5.05,-.5,.016),(6.35,-.2,.012),(15.7,.6,.018),(16.15,.6,.012)): put(sfx,gull(),t,g,p)
 put(sfx,noise_env(3.3,300,1500,lambda t:np.clip(t/.4,0,1)*np.clip((3.3-t)/.4,0,1)*(.7+.3*np.sin(t*2.3))),11.9,.05)   # wind on the hill
-for k in range(26): put(sfx,block(2600+rs.randint(-80,80),1)*np.linspace(1,0,int(.25*SR)),12.0+k*.125,.014,.05)             # freewheel
-put(sfx,block(2350),12.5,.06);put(sfx,koto(95,.6,1.2),12.5,.05);put(sfx,koto(95,.6,1.2),12.72,.045)                         # bicycle bell
-for k in range(7): put(sfx,noise_env(.16,700,4200,lambda t:np.sin(np.pi*t/.16)**2),15.65+k*.49,.055,.35)                     # steps in sand
+# ---- the cat: soft pads, a purr, and what it plays with
+def pad(v=1): t=T(.11);return (bp(rs.randn(len(t)),160,1100)*np.exp(-t*46)+.5*np.sin(2*np.pi*118*t)*np.exp(-t*60))*v
+def purr(d): t=T(d);r=24+2.2*np.sin(2*np.pi*.55*t);ph=np.cumsum(r)/SR;e=np.maximum(0,np.sin(2*np.pi*ph))**2.2;return bp(rs.randn(len(t))*e,60,620)*(.62+.38*np.sin(2*np.pi*.62*t-.6))*np.clip(t/.35,0,1)*np.clip((d-t)/.35,0,1)
+def drop(f=620,v=1): t=T(.16);return np.sin(2*np.pi*(f*t+f*2.1*t*t))*np.exp(-t*34)*v
+def splash(d=.7): return noise_env(d,500,5200,lambda t:np.clip(t/.02,0,1)*np.exp(-t*8))
+def chime(v=1): t=T(2.2);return sum(a*np.sin(2*np.pi*f*t+p)*np.exp(-t*q) for f,a,q,p in((2093,1,2.2,0),(3520,.45,3.4,.4),(5610,.2,6,.9)))*v
+for k in range(9): put(sfx,pad(),4.25+k*.16,.055,-.25+k*.05)                 # along the handrail
+put(sfx,purr(1.9),6.45,.085)                                                  # face to face
+for a in(6.72,7.77): put(sfx,noise_env(.45,500,3800,lambda t:np.sin(np.pi*t/.45)**2),a,.05,.3)   # light sweeping past
+put(sfx,block(1250,.8),12.52+.52,.06,.35)
+for k,(a,g) in enumerate(((13.48,.045),(13.86,.036),(14.2,.028),(14.5,.022))): put(sfx,block(1250+70*k,.7),a,g,.15)     # an olive bouncing down the road
+for k in range(18): put(sfx,pad(.8),12.0+k*.17-(k>7)*.02*(k-7),.04,.0)
+for k in range(13): put(sfx,noise_env(.11,500,3200,lambda t:np.sin(np.pi*t/.11)**2),15.5+k*.15,.036,-.4+k*.05)          # pads in sand
+for a in(15.62,15.98,16.3): put(sfx,block(980,.5),a,.03,.1)
+put(sfx,drop(560),24.33,.07,-.35);put(sfx,splash(.5),24.32,.05,-.35);put(sfx,splash(),24.93,.085,-.45);put(sfx,drop(480),24.97,.07,-.45)  # the carp
+for k in range(5): put(sfx,noise_env(.2,250,1400,lambda t:np.sin(np.pi*t/.2)**2),25.25+k*.29,.03,.5-k*.1)               # heron's wings
+for a in(33.62,33.98): put(sfx,pad(1.2),a,.11,.3)                            # a paw on the sweet
+for a,v in((35.15,1),(35.95,.6),(36.75,.8)): put(sfx,chime(v),a,.012,.1)      # wind bell
+for k in range(7): put(sfx,noise_env(.3,200,1500,lambda t:np.sin(np.pi*t/.3)**2),35.1+k*.425,.022,.35)                  # a round fan
+put(sfx,purr(2.3),35.1,.05)
+for k in range(11): put(sfx,pad(.9),38.75+k*.155,.04,-.35+k*.03)              # the last walk
 # sliding doors
 d=1.5;t=T(d);put(sfx,(bp(rs.randn(len(t)),180,1500)*.8+bp(rs.randn(len(t)),2000,5200)*.16)*np.sin(np.pi*np.clip(t/d,0,1))**.8*(.75+.25*np.sin(2*np.pi*19*t)),19.25,.16)
 put(sfx,block(210,1.2),20.72,.26);t=T(3.2);put(sfx,(np.sin(2*np.pi*98*t)+.5*np.sin(2*np.pi*147*t)+.28*np.sin(2*np.pi*294.5*t)*(1+np.sin(2*np.pi*.9*t)))*np.sin(np.pi*t/3.2)**1.3,19.4,.055)
