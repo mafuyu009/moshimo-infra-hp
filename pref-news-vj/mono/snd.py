@@ -183,8 +183,9 @@ def common(E, O):
     a = flt(R.normal(0, 1, len(fx.x)), 240) * .008 + band(R.normal(0, 1, len(fx.x)), 400, 1600) * .0011; [fx.add(a, 0, 1.0, p) for p in (-.5, .5)]
 
 
+MUSIC, FX = dict(toast=music_toast, ice=music_ice), dict(toast=fx_toast, ice=fx_ice)                  # はちみつと缶のぶんは snd2.py で足す
 def main():
-    nm, plates, out = sys.argv[1:4]; os.makedirs(out, exist_ok=True); E = importlib.import_module(nm); O = events(E, plates); dict(toast=music_toast, ice=music_ice)[nm](); dict(toast=fx_toast, ice=fx_ice)[nm](O); common(E, O); mumble(E); N = int(round(E.OUT * SR)); room = lambda b, d, g: hall(b.x, d, 5200, .012, 5) * g; wide = (2.2, .42) if nm == "ice" else (1.2, .22)
+    nm, plates, out = sys.argv[1:4]; os.makedirs(out, exist_ok=True); E = importlib.import_module(nm); O = events(E, plates); MUSIC[nm](); FX[nm](O); common(E, O); mumble(E); N = int(round(E.OUT * SR)); room = lambda b, d, g: hall(b.x, d, 5200, .012, 5) * g; wide = (2.2, .42) if nm == "ice" else (1.2, .22)
     k = np.ones(len(mu.x))                                               # 声が鳴る間だけ、音楽を少し下げる
     for _, a, b, _m in play.TALK: k[int((a - .03) * SR):int(b * SR)] = .56
     k = np.convolve(k, np.hanning(4801) / np.hanning(4801).sum(), "same")[:, None]; m = (mu.x + room(mu, *wide)) * (.62 if nm == "ice" else .68); rest = (fx.x + room(fx, .7, .16)) * (1.6 if nm == "ice" else 1.) + wet.x * 1.6 + room(wet, 1.0, .55); v = vo.x * 1.35 + room(vo, .5, .10); r = lambda x: 20 * np.log10(np.sqrt((x[:N] ** 2).mean()) + 1e-9); print("音楽 %.1f  効果音 %.1f  声 %.1f dB" % (r(m), r(rest), r(v)))

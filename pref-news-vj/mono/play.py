@@ -7,6 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.jo
 import dev, pen
 from pen import *
 import shapes as sh
+import shapes2 as s2
 
 F = np.float32; W, H, FPS = 1080, 1920, 30
 MED = skia.SamplingOptions(skia.CubicResampler.Mitchell())
@@ -75,6 +76,11 @@ SPEC = dict(                                                         # 物: (目
     ice=lambda k: (lambda q: (.074 * q ** .75, -1.95, 1.5, 0, plane_y(-sh.IR * q, .0, -.045 * q, 1.12), ((-.30 * q, -.05, -.03), (.30 * q, -.05, -.03))))(max(.2, sh.melt_r(int(k)) / sh.IR)),
     water=lambda k: (.088, -1.95, 1.5, 0, plane_y(-sh.GI, 0, .92, 1.05), ((-.36, -.05, .84), (.36, -.05, .84))),
     glass=lambda k: (.074, -1.80, 1.45, 1, cyl(sh.GR + .004, .43), ((-sh.GR, 0, .46), (sh.GR, 0, .46))),
+    honey=lambda k: (.100, -1.85, 1.45, 0, cyl(s2.HR + .012, .505), ((-s2.HR, 0, .44), (s2.HR, 0, .44))),
+    honey2=lambda k: (.092, -1.72, 1.40, 0, cyl(s2.HR + .012, .575), ((-s2.HR, 0, .44), (s2.HR, 0, .44))),       # 寄りの場面。口が字幕にかからないよう、顔を上げる
+    milk=lambda k: (.092, -1.85, 1.45, 0, plane_y(-s2.MW / 2 - .012, 0, .62), ((-s2.MW / 2, 0, .50), (s2.MW / 2, 0, .50))),
+    can=lambda k: (.080, -1.85, 1.45, 0, cyl(s2.CR + .006, .68), ((-s2.CR, 0, .60), (s2.CR, 0, .60))),
+    mug=lambda k: (.086, -1.80, 1.40, 1, cyl(s2.GMR + .006, .48, np.radians(-46)), ((-.788 * s2.GMR, .616 * s2.GMR, .46), (s2.GMR, 0, .46))),
     letter=lambda k: (.078, -1.75, 1.45, 0, plane_y(-.022, 0, .30), ((-sh.LW / 2, 0, .32), (sh.LW / 2, 0, .32))))
 
 
@@ -85,6 +91,13 @@ class Face(pen.Actor):
     def loc(s, P): q = s.s.px(np.asarray(P, float) @ s.M[:3, :3].T + s.M[:3, 3]); return s.to(q) if s.to else q
     def surf(s, P): P = np.asarray(P, float) * s.U; return s.loc(s.fn(P[..., 0], P[..., 1]))
     def side(s, sd): return s.loc(s.sd[sd])
+
+
+class Flat(pen.Actor):
+    """画面に直接かく、手描きだけの登場人物。u: 目の半径の画素"""
+    def __init__(s, kind, x, y, u, mouth=-1.6, brow=1.35): s.k, s.c, s.u, s.U, s.mouth, s.brow, s.lash = kind, np.array([x, y], float), u, 1., mouth, brow, 0; s.lw = max(2.6, min(u * .13, 8.))
+    def surf(s, P): return s.c + np.asarray(P, float) * s.u * [1, -1]
+    def side(s, sd): return s.c + np.array([(1 if sd else -1) * 2.25, .9]) * s.u
 
 
 class Clock:
@@ -112,7 +125,7 @@ def lips(who, t):
     return None
 
 
-SEED = dict(toast=0, butter=1, jam=2, chair=3, ice=4, water=5, glass=6, letter=7)
+SEED = dict(toast=0, butter=1, jam=2, chair=3, ice=4, water=5, glass=6, letter=7, honey=8, milk=9, can=10, mug=11, germ=12)
 _k = {}
 def act(cv, A, keys, who, t, mask=None, veil=.55, a=1.):
     """1人ぶんの顔と腕。仕上がりの時刻で、1秒15コマに止めて動かす。mask: 上を流れる液の厚み"""
@@ -140,6 +153,12 @@ def icon(cv, who, x, y, s=1.):
     if who == "I": cv.drawCircle(0, 0, 28, ink(0xFFD9F1FA, 0, True)); cv.drawCircle(0, 0, 28, ink(INK, 5))
     if who == "G": blob(cv, [(-24, -30), (-21, 29), (21, 29), (24, -30)], 0xFFBFE3EE, 5) if 0 else (cv.drawPath(path([(-25, -30), (-20, 30), (20, 30), (25, -30)], True), ink(0xFFC4E6F0, 0, True)), cv.drawPath(path([(-25, -30), (-20, 30), (20, 30), (25, -30)], True), ink(INK, 5))); ey = 2
     if who == "L": rr(-31, -21, 31, 23, 3, 0xFFF4E6C8); cv.drawPath(path([(-30, -20), (0, 3), (30, -20)]), ink(INK, 4)); ey = 10
+    if who == "H": rr(-26, -16, 26, 30, 9, 0xFFF0A01E); rr(-20, -30, 20, -16, 4, 0xFFFBEFD0); ey = 7
+    if who == "M": rr(-22, -14, 22, 31, 4, 0xFFFFFFFF); cv.drawPath(path([(-22, -14), (-14, -31), (14, -31), (22, -14)], True), ink(0xFF3C86D8, 0, True)); cv.drawPath(path([(-22, -14), (-14, -31), (14, -31), (22, -14)], True), ink(INK, 5)); ey = 6
+    if who == "V": [cv.drawPath(path([(20 * math.cos(a), 20 * math.sin(a)), (31 * math.cos(a), 31 * math.sin(a))]), ink(INK, 4)) for a in np.arange(0, 6.2, .52)]; cv.drawCircle(0, 0, 23, ink(GERM, 0, True)); cv.drawCircle(0, 0, 23, ink(INK, 4))
+    if who == "A": rr(-20, -31, 20, 31, 8, 0xFFF7BE2C); cv.drawRect(r(-18, -24, 18, -17), ink(0xFFD8432A, 0, True)); ey = 0
+    if who == "P": cv.drawPath(path(smooth([(-20, -12), (-37, -8), (-34, 14), (-19, 16)])), ink(INK, 6)); rr(-22, -24, 24, 28, 6, 0xFFFFFFFF); cv.drawPath(path([(-22, -23), (24, -23)]), ink(0xFF2B56A8, 8)); ey = 2
+    if who == "F": blob(cv, [(-9, -32), (-11, 0), (-24, 4), (-22, 28), (18, 30), (22, 6), (9, 0), (9, -32), (0, -37)], 0xFFFFFAF0, 5); cv.restore(); return
     for q in (-ex, ex): cv.drawCircle(q, ey, 7, ink(PAPER, 0, True)); cv.drawCircle(q, ey, 7, ink(INK, 3)); cv.drawCircle(q + 1, ey, 2.4, ink(INK, 0, True))
     cv.restore()
 
@@ -147,7 +166,7 @@ def icon(cv, who, x, y, s=1.):
 def caption(cv, who, s, t, t0, cx=496, y=1622):
     u = (C.new(t) - C.new(t0)) / .13
     if u < 0: return
-    size = fit(s, "rd", 50, 650); w = width(s, "rd", size); x0, x1 = cx - w / 2 - 78, cx + w / 2 + 34; h = 84; j = np.random.default_rng(len(s) * 7).uniform(-4, 4, (4, 2)); P = np.array([(x0, y - h / 2), (x1, y - h / 2), (x1, y + h / 2), (x0, y + h / 2)]) + j; z = .86 + .14 * back(u) if u < 1 else 1; cv.save(); cv.translate(cx, y); cv.scale(z, z); cv.rotate(-.6 if who in "TIC" else .6); cv.translate(-cx, -y)
+    size = fit(s, "rd", 50, 650); w = width(s, "rd", size); x0, x1 = cx - w / 2 - 78, cx + w / 2 + 34; h = 84; j = np.random.default_rng(len(s) * 7).uniform(-4, 4, (4, 2)); P = np.array([(x0, y - h / 2), (x1, y - h / 2), (x1, y + h / 2), (x0, y + h / 2)]) + j; z = .86 + .14 * back(u) if u < 1 else 1; cv.save(); cv.translate(cx, y); cv.scale(z, z); cv.rotate(-.6 if who in "TICMA" else .6); cv.translate(-cx, -y)
     q = ink(0xFF000000, 0, True, .40); q.setMaskFilter(skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 9)); cv.save(); cv.translate(3, 9); cv.drawPath(path(P, True), q); cv.restore(); cv.drawPath(path(P, True), ink(0xFFFBF6E9, 0, True)); icon(cv, who, x0 + 46, y, .92); cv.drawString(s, x0 + 88, y + size * .35, font("rd", size), ink(INK, 0, True)); cv.restore()
 
 
@@ -184,6 +203,25 @@ def paw(cv, tip, frm, wd=62., t=0.):
     cv.restore(); cv.drawPath(p, ink(INK, 7)); [cv.drawPath(path(smooth([q(wd * .06, k), q(wd * .40, k * 1.02), q(wd * .62, k * .96)])), ink(INK, 6)) for k in (-.33, .33)]
 
 
+GERM = 0xFFA9CF62
+def germ(cv, x, y, r0, keys, t, dry=0., seed=0, who="V"):
+    """手描きの菌。dry: 0=まるまる → 1=しわしわ"""
+    g = np.random.default_rng(seed); r0 = r0 * (1 - .42 * dry); a = np.linspace(0, 2 * np.pi, 15, endpoint=False); k = int(C.now * 7.5) % 3; w = 1 + dry * .20 * np.sin(a * 5 + seed) + .025 * np.sin(a * 3 + k); P = np.stack([x + r0 * w * np.cos(a) * (1 + .10 * dry), y + r0 * w * np.sin(a) * (1 - .16 * dry)], 1); col = [int(u + (v - u) * dry) for u, v in zip((169, 207, 98), (190, 172, 128))]
+    for q in np.arange(0, 6.28, .33): s = r0 * (1.28 - .16 * dry + .05 * math.sin(q * 9 + k * 2)); cv.drawPath(path([(x + r0 * .9 * math.cos(q), y + r0 * .9 * math.sin(q)), (x + s * math.cos(q + .5 * dry), y + s * math.sin(q + .5 * dry))]), ink(INK, max(3, r0 * .055)))
+    blob(cv, P, 0xFF000000 | col[0] << 16 | col[1] << 8 | col[2], max(4, r0 * .075)); [cv.drawPath(path(smooth([(x + r0 * (q - .16), y + r0 * (.52 + .05 * j)), (x + r0 * q, y + r0 * (.60 + .05 * j)), (x + r0 * (q + .16), y + r0 * (.52 + .05 * j))])), ink(INK, 3.5)) for j, q in enumerate((-.35, .35)) if dry > .6]
+    return act(cv, Flat("germ", x, y - r0 * .10, r0 * .25), keys, who, t)
+
+
+def finger(cv, tip, frm, w=92.):
+    """人さし指を伸ばした手（線画）。frm（画面の外）から tip を指す"""
+    tip, frm = np.array(tip, float), np.array(frm, float); d = tip - frm; L = np.linalg.norm(d); d /= L; n = np.array([-d[1], d[0]]); q = lambda s, k: tip - d * s * w + n * k * w; F_ = 0xFFFFFAF0
+    def sh_(K, closed=True): p = path(smooth([q(*k) for k in K], closed), closed); cv.drawPath(p, ink(F_, 0, True)); cv.drawPath(p, ink(INK, 7))
+    sh_([(L / w, -.95), (4.6, -.92), (4.4, .92), (L / w, .95)]); sh_([(2.3, -.75), (2.2, .35), (2.25, 1.15), (3.2, 1.45), (4.5, 1.25), (4.9, 0), (4.6, -1.15), (3.4, -1.25)])
+    sh_([(3.0, -.52), (1.6, -.50), (.5, -.47), (.06, -.27), (0, 0), (.06, .27), (.5, .47), (1.6, .50), (3.0, .52)], False); cv.drawPath(path([q(2.9, -.47), q(3.3, -.47), q(3.3, .47), q(2.9, .47)], True), ink(F_, 0, True))
+    for k in (.62, 1.06): cv.drawPath(path(smooth([q(2.28 + .1 * k, k), q(2.9, k + .03), q(3.4, k - .02)])), ink(INK, 6))
+    sh_([(3.9, -1.0), (2.9, -1.05), (2.15, -.80), (2.05, -.45), (2.5, -.35), (3.3, -.45)], False); cv.drawPath(path(smooth([q(.16, -.20), q(.40, -.26), q(.62, -.20)])), ink(INK, 4))
+
+
 # ---------------------------------------------------------------- 1コマを組み立てる
 _r = np.random.default_rng(5); DUST = _r.uniform(0, 1, (60, 5))
 def dust(cv, t, a, col):
@@ -195,7 +233,7 @@ def frame(E, P, sf, t, fn=None):
     C.now = t; t = float(C.old(t)); return draw(E, P, sf, t, fn)
 def draw(E, P, sf, t, fn=None):
     """E: 1本ぶんの台本（toast.py / ice.py）。場面の関数は (絵, コマ, 拡大, 中心, 絵の上に描く関数, 文字の関数) を返す"""
-    cap = fn is None; fn = fn or [c for c in E.CUTS if t >= c[0] - 1e-6][-1][1]; k, i, z, c, world, screen = fn(P, t); cv = sf.getCanvas(); cv.clear(0xFF000000); im = P.img(k, i)[0]; w, h = P.shot(k).res; dx, dy = 2.0 * math.sin(t * 1.3), 1.8 * math.sin(t * 1.7 + 1); z = max(z, 1.006); cx, cy = [min(m - v / 2 / z - 3, max(v / 2 / z + 3, q)) for q, m, v in ((c[0], w, W), (c[1], h, H))]
+    cap = fn is None; fn = fn or [c for c in E.CUTS if t >= c[0] - 1e-6][-1][1]; k, i, z, c, world, screen = fn(P, t); cv = sf.getCanvas(); cv.clear(0xFF000000); im = P.img(k, i)[0]; w, h = P.shot(k).res; dx, dy = 2.0 * math.sin(t * 1.3), 1.8 * math.sin(t * 1.7 + 1); z = max(z, W / w * 1.006); cx, cy = [min(m - v / 2 / z - 3, max(v / 2 / z + 3, q)) for q, m, v in ((c[0], w, W), (c[1], h, H))]
     cv.save(); cv.translate(W / 2 + dx, H / 2 + dy); cv.scale(z, z); cv.translate(-cx, -cy); cv.drawImageRect(im, skia.Rect.MakeWH(w, h), MED); world(cv, P.shot(k)); cv.restore(); dust(cv, t, *E.DUST); screen(cv)
     if cap:
         for q in CAPS:
