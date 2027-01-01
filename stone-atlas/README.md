@@ -20,10 +20,10 @@
 
 Python に `numpy scipy pillow shapely fonttools mapbox_earcut`、Node に Playwright、ほかに ffmpeg と Inter Display（看板の文字の形に使う）が要る。`build/` の中で実行する。
 
-    python pieces.py ../assets/AUS.json data        # 国と街と看板を約4100個の欠片に切る（約12秒）。最初に必ず実行
+    python pieces.py ../assets/AUS.json data        # 国と街と看板を約4300個の欠片に切る（国を組み立てるのは約4000個）（約12秒）。最初に必ず実行
     node render.mjs --at 0,4,12,16 --out stills --sheet sheet.png     # 静止画の一覧。--fast で半分の大きさの下書き
     python audio.py mix.wav                          # 音。pieces.bin から着地の時刻を読む
-    node render.mjs --work frames --out film.mp4 --audio mix.wav --jobs 4   # 全編（4コアで約25分）。止まっても続きから再開
+    node render.mjs --work frames --out film.mp4 --audio mix.wav --jobs 4   # 全編（4コアで約20分）。止まっても続きから再開
 
 - 時刻は `timeline.json` に集約。欠片の動きは `pieces.vert.glsl`、石の色と光は `stone.glsl`、カメラ・海・柱・文字は `film.js`。
 - `crack`、`ground`〜`works` を変えたら `pieces.py` を、どの時刻を変えても `audio.py` を実行し直す。
