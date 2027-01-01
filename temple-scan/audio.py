@@ -5,7 +5,7 @@ import numpy as np
 from scipy.signal import butter, sosfilt, fftconvolve
 HERE = os.path.dirname(os.path.abspath(__file__)); T = json.load(open(f'{HERE}/timeline.json')); OUT = sys.argv[1]
 SR = 48000; N = int(T['duration'] * SR); rng = np.random.default_rng(7); B = T['beat']; d = T['duration']
-BUS = {k: (np.zeros((2, N + SR * 6)), np.zeros((2, N + SR * 6))) for k in ('fx', 'music', 'voice')}; bus = 'fx'            # dry and reverb send of each
+BUS = {k: (np.zeros((2, N + SR * 6)), np.zeros((2, N + SR * 6))) for k in ('fx', 'comms', 'music', 'voice')}; bus = 'fx'            # dry and reverb send of each
 t_ = lambda d: np.arange(int(d * SR)) / SR
 def filt(x, lo=None, hi=None, o=2):
     if lo: x = sosfilt(butter(o, lo, 'highpass', fs=SR, output='sos'), x)
@@ -147,7 +147,7 @@ if TAKES:
     for i, l in enumerate(json.load(open(f'{HERE}/narration.json'))['lines']):
         w = wv.open(f'{TAKES}/{i:02d}.wav'); r = w.getframerate(); x = np.frombuffer(w.readframes(-1), '<i2') / 32768; q = gcd(SR, r); x = resample_poly(x, SR // q, r // q); y = machine(np.concatenate([x, np.zeros(int(.03 * SR))])); a, n = l['at'], len(y) / SR
         put(y, a, .205, 0, .10); [put(filt(y, 700, 4200), a + dl, .028, p, .3) for dl, p in ((.094, -.7), (.141, .7))]; j = int(a * SR); gate[j:j + len(y)] = 1
-        bus = 'fx'; put(blip(1175, 1760) if i % 2 else blip(1760, 1175), a - .10 if a > .1 else 0, .055, -.25, .25); put(squelch(.09), max(0, a - .07), .075, .1, .15); put(squelch(.16), a + n - .02, .085, .1, .2); put(tick(900), a + n + .05, .16, 0, .2)
+        bus = 'comms'; put(blip(1175, 1760) if i % 2 else blip(1760, 1175), a - .10 if a > .1 else 0, .055, -.25, .25); put(squelch(.09), max(0, a - .07), .075, .1, .15); put(squelch(.16), a + n - .02, .085, .1, .2); put(tick(900), a + n + .05, .16, 0, .2)
         if i in (1, 3, 5, 6, 7, 12): put(filt(servo(.34, 95, 210 + 25 * (i % 3)), 180, 3800), a - .30, .050, (-1) ** i * .45, .3)
         if i in (1, 5, 12): [put(soft(y[int(.012 * SR):int(.052 * SR)] * np.hanning(int(.04 * SR)), 3), a - .055 * k - .01, .15 - .03 * k, (-1) ** k * .5, .2) for k in (1, 2, 3)]                      # stutter into the word
         for c in range(int(n / .052)): put(soft(np.sign(np.sin(2 * np.pi * (1900 if rng.random() < .5 else 2350) * t_(.02))) * .5, 2), a + c * .052, .0085, .55, .1)                            # data chatter under the read
@@ -155,7 +155,7 @@ if TAKES:
 
 # ---------------------------------------------------------------- mix
 from scipy.ndimage import gaussian_filter1d
-duck = np.clip(gaussian_filter1d(gate, .07 * SR) * 1.15, 0, 1); G = {'fx': (.56, 5), 'music': (.74, 6), 'voice': (1.62, 0)}; mix = np.zeros((2, N))
+duck = np.clip(gaussian_filter1d(gate, .07 * SR) * 1.15, 0, 1); G = {'fx': (.56, 5), 'comms': (.42, 5), 'music': (.74, 6), 'voice': (1.62, 0)}; mix = np.zeros((2, N))
 for k, (dry, wet) in BUS.items():
     L, dec = (4.2, 1.5) if k == 'music' else (2.4, 3.1); it = t_(L); s = np.array([dry[c] + fftconvolve(wet[c], filt(rng.standard_normal(len(it)), 180, 6500 if k != 'music' else 4800) * np.exp(-it * dec) * (.055 if k != 'music' else .034))[:N + SR * 6] for c in (0, 1)])[:, :N]
     g, db = G[k]; s = s * g * 10 ** (-db * duck[:N] / 20)
