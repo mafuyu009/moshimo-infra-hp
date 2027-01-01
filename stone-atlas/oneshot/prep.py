@@ -11,4 +11,6 @@ u = transform(pr, unary_union(ps)); b = u.bounds; s = 1 / (b[2] - b[0]); cx, cy 
 W = 1.5; N = 1536; K = 3; im = Image.new('L', (N * K, N * K)); d = ImageDraw.Draw(im)
 for p in (u.geoms if hasattr(u, 'geoms') else [u]): d.polygon([((a + W / 2) / W * N * K, (W / 2 - c) / W * N * K) for a, c in (to(*q) for q in p.exterior.coords)], fill=1)
 m = np.array(im); f = (distance_transform_edt(m) - distance_transform_edt(1 - m)) * W / (N * K); f = f.reshape(N, K, N, K).mean((1, 3)).astype(np.float16)
-f.tofile(f'{sys.argv[2]}/field.bin'); json.dump({'n': N, 'width': W, 'start': [.02, .035], 'height': round((b[3] - b[1]) * s, 4)}, open(f'{sys.argv[2]}/field.json', 'w')); print('height', (b[3] - b[1]) * s, 'deepest', f.max())
+f.tofile(f'{sys.argv[2]}/field.bin'); sites = json.load(open(f'{sys.argv[2]}/sites.json'))['sites']
+for q in sites: x, y = pr([q['lon']], [q['lat']]); q['xy'] = [round(v, 4) for v in to(x[0], y[0])]
+json.dump({'n': N, 'width': W, 'start': [.02, .035], 'height': round((b[3] - b[1]) * s, 4), 'sites': [{k: q[k] for k in ('name', 'xy', 'tall', 'label')} for q in sites]}, open(f'{sys.argv[2]}/field.json', 'w')); print([(q['name'], q['xy']) for q in sites])

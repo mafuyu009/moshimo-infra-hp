@@ -1,0 +1,40 @@
+{
+ "note": "Main opal centres named by Geoscience Australia (ga.gov.au, Opal, updated 2025-05-14). It says Coober Pedy and Lightning Ridge yield the bulk of the world's opal, so those two are tall and named. Andamooka, Quilpie and Winton coordinates: Natural Earth 1:10m populated places. Heights are for looks, not output figures.",
+ "sites": [
+  {
+   "name": "Coober Pedy",
+   "lon": 134.755,
+   "lat": -29.011,
+   "tall": 0.9,
+   "label": true
+  },
+  {
+   "name": "Lightning Ridge",
+   "lon": 147.979,
+   "lat": -29.428,
+   "tall": 0.72,
+   "label": true
+  },
+  {
+   "name": "Andamooka",
+   "lon": 137.166,
+   "lat": -30.431,
+   "tall": 0.4,
+   "label": false
+  },
+  {
+   "name": "Quilpie",
+   "lon": 144.25,
+   "lat": -26.617,
+   "tall": 0.42,
+   "label": false
+  },
+  {
+   "name": "Winton",
+   "lon": 143.033,
+   "lat": -22.4,
+   "tall": 0.34,
+   "label": false
+  }
+ ]
+}

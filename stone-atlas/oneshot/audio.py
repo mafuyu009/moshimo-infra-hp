@@ -24,17 +24,24 @@ def creak(n=14, d=.55, f=420):
     for i, a in enumerate(q): g = sum(np.sin(TAU * f * r * (1 + .02 * i) * x) * np.exp(-x * z) * w for r, z, w in ((1, 90, 1), (2.3, 140, .6), (4.7, 220, .4))); j = int(a * SR); y[j:j + len(g)] += g * rng.uniform(.3, 1) * np.sin(np.pi * (i + 1) / (n + 1))
     return y
 hit(chirp(1.1, 6200, 150, 9), .06, .34, -.3, 1.1); hit(creak(16, .6, 330), .14, .30, .25, .7)
-for a, g, pan, h, l in ((1.75, .16, .5, 4300, 260), (3.3, .20, -.55, 5600, 200), (4.9, .13, .2, 3800, 320), (6.9, .17, -.3, 5000, 170), (d1 - .55, .16, .4, 5200, 220)): hit(chirp(.9, h, l), a, g, pan, 1.2)
-for a, g, pan, f in ((2.5, .20, -.4, 280), (4.2, .18, .5, 360), (6.1, .24, .1, 240), (8.2, .22, -.3, 300), (9.4, .18, .35, 210)): hit(creak(int(rng.integers(9, 18)), rng.uniform(.4, .8), f), a, g, pan, .8)
+Q = p1 / 12.2                                                                   # the times below were set for a pull that ends at 12.2 s
+for a, g, pan, h, l in ((1.75, .16, .5, 4300, 260), (3.3, .20, -.55, 5600, 200), (4.9, .13, .2, 3800, 320), (6.9, .17, -.3, 5000, 170), (d1 - .55, .16, .4, 5200, 220)): hit(chirp(.9, h, l), a * Q if a < 12 else a, g, pan, 1.2)
+for a, g, pan, f in ((2.5, .20, -.4, 280), (4.2, .18, .5, 360), (6.1, .24, .1, 240), (8.2, .22, -.3, 300), (9.4, .18, .35, 210)): hit(creak(int(rng.integers(9, 18)), rng.uniform(.4, .8), f), a * Q, g, pan, .8)
 # the colour: glass harmonics that open as the opal lights up
 glass = lambda m, d=4.2: (lambda x: fade(sum(w * np.sin(TAU * hz(m) * r * x + r) * np.exp(-x * z) for r, w, z in ((1, 1, 1.1), (2.003, .32, 1.9), (3.01, .14, 3.1), (5.4, .05, 6))) * np.minimum(1, x / .012), 6))(np.arange(int(d * SR)) / SR)
-for a, m, g, pan in ((.55, 74, .07, .3), (1.5, 81, .07, -.5), (2.35, 78, .09, .55), (3.2, 85, .08, -.3), (3.9, 74, .11, .1), (4.7, 83, .10, -.6), (5.35, 90, .07, .6), (6.2, 78, .11, -.2), (7.0, 86, .09, .4), (7.75, 81, .11, -.5), (8.5, 88, .08, .2), (9.2, 93, .06, -.1), (10.0, 85, .08, .5), (10.9, 90, .06, -.4)): hit(glass(m), a, g * 2.3, pan, 1.1)
+for a, m, g, pan in ((.55, 74, .07, .3), (1.5, 81, .07, -.5), (2.35, 78, .09, .55), (3.2, 85, .08, -.3), (3.9, 74, .11, .1), (4.7, 83, .10, -.6), (5.35, 90, .07, .6), (6.2, 78, .11, -.2), (7.0, 86, .09, .4), (7.75, 81, .11, -.5), (8.5, 88, .08, .2), (9.2, 93, .06, -.1), (10.0, 85, .08, .5), (10.9, 90, .06, -.4)): hit(glass(m), a * Q, g * 2.3, pan, 1.1)
 pad = sum(np.sin(TAU * lock(hz(m)) * (1 + 0) * t + m + .8 * np.sin(TAU * (2 + i) * t / D + i)) * (.5 + .5 * np.sin(TAU * (3 + i) * t / D + 2 * i)) for i, m in enumerate((62, 66, 69, 73, 76))); add(pad * (.25 + .75 * fire), .085, 0, .9)
 # pulling back: the floor opens, then one deep bloom as the shape closes
 add(loopfilt(rng.standard_normal(N), 60, 260) * np.sin(np.pi * np.clip((t - p0 - .8) / (p1 - p0 - .2), 0, 1)) ** 2, 1.3, 0, .4); at = p1 - 1.15; x = np.arange(int(5 * SR)) / SR
 hit(fade(np.sin(TAU * np.cumsum(36.7 * (1 + 1.1 * np.exp(-x * 7))) / SR) * np.exp(-x * 1.0) * np.minimum(1, x / .05)), at, .50, 0, .5)
 for i, (m, g) in enumerate(((50, .16), (57, .13), (62, .13), (66, .11), (69, .10), (76, .07), (81, .05))): x = np.arange(int(5.2 * SR)) / SR; v = sum(np.sin(TAU * hz(m) * k * (1 + e) * x + k * i) / k ** 2.1 for k in (1, 2, 3) for e in (-.0016, .0019)); hit(fade(v * np.minimum(1, x / (.5 + .1 * i)) ** 1.5 * np.exp(-np.maximum(0, x - 2.3) * 1.5), 8), at + .05 * i, g * 1.05, (-1) ** i * .14 * i / 2, .8)
 hit(glass(86, 5), nm + .05, .24, -.2, 1.2); hit(glass(93, 5), nm + .42, .16, .3, 1.2)
+# the pillars: each one is a struck note with air rushing up through it, the two tall ones heavier
+for i, (a, m, tall) in enumerate(zip(T['beams'], (62, 69, 74, 78, 81), (1, .85, .45, .5, .4))):
+    pan = (.05, .6, .15, .45, .4)[i]; d = T['rise'] + 1.2; x = np.arange(int(d * SR)) / SR; rise = np.minimum(1, x / .03) * np.exp(-x * 1.5)
+    hit(glass(m, 5), a, .30 * (.5 + .5 * tall), pan, 1.2); hit(glass(m + 12, 4), a + .05, .12, pan, 1.2); hit(fade(np.sin(TAU * np.cumsum(hz(m - 12) * (1 - .04 * np.exp(-x * 9))) / SR) * rise + .35 * np.sin(TAU * hz(m - 5) * x) * rise, 3), a, .22 * tall, pan, .8)
+    w = rng.standard_normal(len(x)); F = np.fft.rfftfreq(len(x), 1 / SR); air = np.fft.irfft(np.fft.rfft(w) * np.exp(-(np.log2(np.maximum(F, 1) / 2400) / 1.1) ** 2), len(x)); hit(fade(air * np.minimum(1, x / .25) ** 1.5 * np.exp(-x * 2.1), 4), a, .16 * (.4 + .6 * tall), pan, .9)
+    if tall > .8: hit(fade(np.sin(TAU * np.cumsum(55 * (1 + 1.4 * np.exp(-x * 16))) / SR) * np.exp(-x * 2.6), 3), a, .42 * tall, pan * .4, .5)
 # falling back in
 u = np.clip((t - d0 - .1) / (d1 - d0 - .1), 0, 1); w = u ** 2.0 * (1 - ss(.90, 1., u)); add(loopfilt(rng.standard_normal(N), 300, 2600) * w, .42, 0, .5); add(np.sin(TAU * np.cumsum(hz(38) * 2 ** (u * 1.0)) / SR) * w, .20, 0, .4)
 
