@@ -19,6 +19,11 @@ def png(p, y, a=None): skia.Image.fromarray(np.dstack([(y * 255 + .5).astype("u1
 def ramp(n, a, b, g=24): k = np.arange(n); return np.minimum(k / g if a else np.ones(n), (n - 1 - k) / g if b else np.ones(n)).clip(0, 1)
 
 
+def outside(x, B):
+    """範囲 B の外が黒い（＝範囲を絞って描いた）絵か"""
+    h, w = x.shape[:2]; m = np.ones((h, w), bool); m[max(0, int(B[1] * h) - 3):int(B[3] * h) + 4, max(0, int(B[0] * w) - 3):int(B[2] * w) + 4] = False; return bool(m.any()) and float((x[m].sum(-1) < .002).mean()) > .9
+
+
 def bake(root, only=()):
     """Blender の絵を現像して root/dev に置く。範囲を絞って描いたコマは、0番のコマ（全体）にはめ込む"""
     for k in sorted(os.listdir(root)):
@@ -28,7 +33,7 @@ def bake(root, only=()):
             if f[0] == ".": continue
             src, o = f"{root}/{k}/{f}", f"{root}/dev/{k}/{f[:5]}"
             if os.path.exists(o + ".png") and os.path.getmtime(o + ".png") > os.path.getmtime(src): continue
-            x, lq, _ = dev.load(src); part = B and int(f[:5]) and float((x.sum(-1) < .002).mean()) > .15
+            x, lq, _ = dev.load(src); part = B and int(f[:5]) and outside(x, B)
             if k == "spin":
                 import OpenEXR
                 with OpenEXR.File(src) as q: c = {n: v.pixels for p in q.parts for n, v in p.channels.items()}

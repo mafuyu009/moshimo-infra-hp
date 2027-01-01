@@ -26,7 +26,7 @@ POSE = dict(
 
 
 def s_burst(P, t):
-    i = int(min(19, 3 + (t / .08 if t < .48 else 6 + (t - .48) / 2.0 * 11))); j = 9 * math.exp(-t / .5) * math.sin(t * 70)
+    i = int(min(19, 7 + (t / .10 if t < .30 else 3 + (t - .30) / 2.1 * 10))); j = 9 * math.exp(-t / .5) * math.sin(t * 70)
     def world(cv, S):
         act(cv, Face(S, i, "can"), POSE["A"], "A", t, P.img("burst", i)[1], .58); u = ss(t / .28); w = 7 * math.sin(t * 40) * (t < 1.2); c = S.px((.27, -.20, .36)); finger(cv, (c[0] + 78 * u + w, c[1] + 40 * u), (1330, c[1] + 620), 84)
     def screen(cv): write(cv, "たたいたのに、", 100, 330, 100, t, -.5); write(cv, "なぜ、ふき出す？", 96, 496, 124, t, -.36, YEL, dt=.045, mx=860)
@@ -50,7 +50,7 @@ def s_crowd(P, t):
 
 
 def s_duel(P, t):
-    i = 0 if t < 9.85 else int(min(9, 1 + (t - 9.85) / .075)) if t < 10.3 else int(min(9, 6 + (t - 10.3) / .22)); j = 8 * math.exp(-max(0, t - 9.85) / .3) * math.sin(t * 70) * (t > 9.85)
+    i = 0 if t < 9.85 else int(min(9, 3 + (t - 9.85) / .09)) if t < 10.12 else int(min(9, 6 + (t - 10.12) / .25)); j = 8 * math.exp(-max(0, t - 9.85) / .3) * math.sin(t * 70) * (t > 9.85)
     def world(cv, S):
         m = P.img("duel", i)[1] if i else None; act(cv, Face(S, i, "can"), POSE["A"], "A", t, m, .58); act(cv, Face(S, i, "can", M=S.fr[i]["can2"]), POSE["B"], "B", t, m, .58); [tag(cv, s, S.px((x, -.33, 0))[0], S.px((x, -.33, 0))[1] + 26, t, a, r, 50, c) for s, x, a, r, c in (("たたいた", -.50, 7.35, -2, 0xFFFFD75A), ("そのまま", .50, 8.5, 2, 0xFFFBF6E9))]
         if 7.3 < t < 8.35: u = (t - 7.45) / .28; k = abs(math.sin(math.pi * max(0, u))) if 0 <= u < 3 else 1; c = S.px((-.50 - .17, -s2.CR, .30)); finger(cv, (c[0] - 66 * k, c[1] + 22 * k), (-330, c[1] + 330), 60); [puff(cv, c[0], c[1], t, 7.45 + .28 * q, 46, WHITE, 7, .2, 6) for q in (0, 1, 2)]
