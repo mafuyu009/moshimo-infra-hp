@@ -87,7 +87,7 @@ SPEC = dict(                                                         # 物: (目
 class Face(pen.Actor):
     def __init__(s, shot, i, kind, k=0., M=None, scale=None, to=None):
         """k: バターの溶けぐあい   M: 物の置き場所を自分で渡すとき   to: 画素の置き換え（切り抜きの絵を別の所へ貼るとき）"""
-        s.s, s.k, s.M, s.to = shot, kind, shot.fr[i][{"water": "glass"}.get(kind, kind)] if M is None else M, to; s.U, s.mouth, s.brow, s.lash, s.fn, s.sd = SPEC[kind](k); o = s.surf(np.array([[0, 0], [1, 0], [0, 1]], float)); s.u = float(max(np.linalg.norm(o[1] - o[0]), np.linalg.norm(o[2] - o[0]))); s.lw = max(2.6, min(s.u * .115, 9.))
+        s.s, s.k, s.M, s.to = shot, kind, shot.fr[i][{"water": "glass", "honey2": "honey"}.get(kind, kind)] if M is None else M, to; s.U, s.mouth, s.brow, s.lash, s.fn, s.sd = SPEC[kind](k); o = s.surf(np.array([[0, 0], [1, 0], [0, 1]], float)); s.u = float(max(np.linalg.norm(o[1] - o[0]), np.linalg.norm(o[2] - o[0]))); s.lw = max(2.6, min(s.u * .115, 9.))
     def loc(s, P): q = s.s.px(np.asarray(P, float) @ s.M[:3, :3].T + s.M[:3, 3]); return s.to(q) if s.to else q
     def surf(s, P): P = np.asarray(P, float) * s.U; return s.loc(s.fn(P[..., 0], P[..., 1]))
     def side(s, sd): return s.loc(s.sd[sd])
@@ -125,7 +125,7 @@ def lips(who, t):
     return None
 
 
-SEED = dict(toast=0, butter=1, jam=2, chair=3, ice=4, water=5, glass=6, letter=7, honey=8, milk=9, can=10, mug=11, germ=12)
+SEED = dict(toast=0, butter=1, jam=2, chair=3, ice=4, water=5, glass=6, letter=7, honey=8, honey2=8, milk=9, can=10, mug=11, germ=12)
 _k = {}
 def act(cv, A, keys, who, t, mask=None, veil=.55, a=1.):
     """1人ぶんの顔と腕。仕上がりの時刻で、1秒15コマに止めて動かす。mask: 上を流れる液の厚み"""
