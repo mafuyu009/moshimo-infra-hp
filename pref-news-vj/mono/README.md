@@ -54,6 +54,20 @@ python snd2.py honey PLATES OUT                                      # はちみ
 
 `honey.py` と `can.py` は、はじめから仕上がりの秒で書いた（`C.set([(0, 1.)], DUR)`）。1.7倍で言い切れる枠だけにしたので、それより速い台詞は無い。
 
+## SNS 用の画像
+
+サムネ4枚・アイコン・ハイライトの表紙4枚・YouTube のバナーは、動画とは別に `shoot3.py`（絵）と `sns.py`（顔と文字）で作る。
+
+```
+python shoot3.py SNS/t5 cov_toast --spp 48      # cov_ice / cov_can / icon_toast も同じ。はちみつは honey.py の絵（hook の20番）を使う
+python toast.py bake SNS/t5
+python sns.py SNS 出力先 [toast|ice|honey|can|icon|high|banner]
+```
+
+- 目の高さは4本とも y≒1330。一覧で並んだとき目が横一列になり、同じ人の投稿だと分かるようにするため
+- 一覧は3:4で、上下240pxが切れる。文字と顔は y 240〜1680 に入れる
+- 文字は2行・合わせて12字ほど。1本1色で、登場するのは1人だけ
+
 ## 事実と出典
 
 **トースト**
