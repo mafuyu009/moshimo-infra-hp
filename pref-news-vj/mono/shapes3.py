@@ -28,7 +28,7 @@ def mochi_r(d, m):
 def dirs(n, k, a0=-np.pi, a1=np.pi, b0=.003, b1=np.pi - .003, loop=True): a = np.linspace(a0, a1, n, endpoint=not loop)[:, None]; b = np.linspace(b0, b1, k)[None]; return np.stack([np.sin(b) * np.sin(a), -np.sin(b) * np.cos(a), np.cos(b) + 0 * a], -1), a, b
 def mochi(m, n=260, k=190):
     """もちの表面と、焼き色（0=白 → 1=こげ）"""
-    d, a, b = dirs(n, k); R = mochi_r(d, m); P = d * R[..., None]; P[..., 2] += MZ * .93; x, y, z = d[..., 0], d[..., 1], d[..., 2]; g = ss(m); q = .5 + .5 * noise2(x * 2.6 + 2, y * 1.4 - z * 2.2, 33, 4.2); top = np.clip(z * 1.3 + .1, 0, 1); ring = np.exp(-((z - .16) / .12) ** 2) * (np.abs(y) > .1); t = .72 * ss(q, .50, .84) * np.clip(top + .25, 0, 1) * g + .62 * ring * g * ss(noise2(x * 2, y * 2, 4, 3.), -.5, .7) + .55 * ss(P[..., 2], .030, .005) * g + .10 * g; return P, np.clip(t, 0, 1)
+    d, a, b = dirs(n, k); R = mochi_r(d, m); P = d * R[..., None]; P[..., 2] += MZ * .93; x, y, z = d[..., 0], d[..., 1], d[..., 2]; g = ss(m); q = .5 + .5 * noise2(x * 2.4 + 2, y * 2.4, 33, 3.0); cap = ss(z + .15 * noise2(x * 1.5 + 1, y * 1.5, 12, 2.4), .58, .92); ring = np.exp(-((z - .16) / .12) ** 2) * (np.abs(y) > .1); t = cap * (.30 + .42 * ss(q, .30, .80)) * g + .62 * ring * g * ss(noise2(x * 2, y * 2, 4, 3.), -.5, .7) + .55 * ss(P[..., 2], .030, .005) * g + .10 * g; return P, np.clip(t, 0, 1)
 SOY = [(-.30, .020, .40, .30), (-.21, .030, .62, .06), (-.11, .022, .40, .36), (.0, .032, .80, .0), (.10, .024, .46, .28), (.19, .034, .70, .10), (.29, .022, .44, .34)]
 def soy(f, m=1., nx=300, nz=300):
     """もちの上を流れるしょうゆ。f: 0 → 1"""

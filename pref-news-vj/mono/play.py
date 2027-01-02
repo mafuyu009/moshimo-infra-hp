@@ -42,7 +42,7 @@ def bake(root, only=()):
             L = lq
             if part:
                 if base is None: base = fitz(dev.load(f"{root}/{k}/00000.exr")[0], h, w)
-                hh, ww = x.shape[:2]; X0, Y0, X1, Y1 = [int(round(v * n)) + d for v, n, d in ((B[0], ww, 3), (B[1], hh, 3), (B[2], ww, -3), (B[3], hh, -3))]; s = w / ww; Q = fitz(x[Y0:Y1, X0:X1], round((Y1 - Y0) * s), round((X1 - X0) * s)); y0, x0 = round(Y0 * s), round(X0 * s); m = (ramp(Q.shape[0], 1, 1)[:, None] * ramp(Q.shape[1], 1, 1)[None])[..., None].astype(F); x = base.copy(); R = x[y0:y0 + Q.shape[0], x0:x0 + Q.shape[1]]; x[y0:y0 + Q.shape[0], x0:x0 + Q.shape[1]] = R * (1 - m) + Q * m
+                hh, ww = x.shape[:2]; X0, Y0, X1, Y1 = [int(round(v * n)) + d * (0 < v < 1) for v, n, d in ((B[0], ww, 3), (B[1], hh, 3), (B[2], ww, -3), (B[3], hh, -3))]; s = w / ww; Q = fitz(x[Y0:Y1, X0:X1], round((Y1 - Y0) * s), round((X1 - X0) * s)); y0, x0 = round(Y0 * s), round(X0 * s); m = (ramp(Q.shape[0], B[1] > 0, B[3] < 1)[:, None] * ramp(Q.shape[1], B[0] > 0, B[2] < 1)[None])[..., None].astype(F); x = base.copy(); R = x[y0:y0 + Q.shape[0], x0:x0 + Q.shape[1]]; x[y0:y0 + Q.shape[0], x0:x0 + Q.shape[1]] = R * (1 - m) + Q * m
             else: x = fitz(x, h, w)
             if L.max() > 0: L = np.clip(fitz(L[..., None], h, w)[..., 0], 0, 1); png(o + "_m.png", np.zeros((h, w, 3), F), L)
             png(o + ".png", dev.grade(x)); print("現像", k, f[:5], flush=True)
