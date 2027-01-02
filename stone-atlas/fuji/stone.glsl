@@ -24,7 +24,7 @@ float glints(vec2 q, float w, vec2 a, float px, int s){ float r = 0., n0 = ceil(
 
 // Everything in the film is a piece of stone; this colours one point of one piece.
 uniform vec2 R; uniform vec3 eye, look, right, up; uniform vec4 lens;      // lens: picture width, focal length, focus depth, blur
-uniform vec4 run[2]; uniform vec4 sun; uniform vec3 sunC; uniform mat4 sunM; uniform sampler2DShadow shade; uniform float now, fire, wide, snow, dawn, real, zoom, bevel; uniform sampler2D relief, picT, mask; uniform vec3 eye0, look0, right0, up0; uniform float f0;      // the photo, and the spot it was taken from
+uniform vec4 run[2]; uniform vec4 sun; uniform vec3 sunC; uniform mat4 sunM; uniform sampler2DShadow shade; uniform float now, fire, wide, snow, dawn, real, zoom, bevel; uniform sampler2D relief, picT, mask, trees; uniform float ebb; uniform vec3 eye0, look0, right0, up0; uniform float f0;      // the photo, and the spot it was taken from
 in vec3 vP, vRest, vN, vRN; in float vE, vClick, vOre, vFly, vReal; flat in vec4 vSeed; flat in float vKind; out vec4 o;      // vOre: 0 the mountain's own stone, 1 pure mineral
 const vec3 BODY[5] = vec3[5](vec3(.27,.36,.42), vec3(.010,.085,.058), vec3(.070,.036,.026), vec3(.150,.185,.036), vec3(.175,.145,.30)); const float HUE[5] = float[5](.155, .500, .870, .655, .012), FIRE[5] = float[5](.34, .50, .56, .36, .46), METAL[5] = float[5](.60, 1.05, 1.35, .90, 1.05);
 float lightAt(vec3 P, vec3 N){ vec4 q = sunM*vec4(P + N*.0016, 1.); vec3 c = q.xyz*.5 + .5; if (any(lessThan(c, vec3(0.))) || any(greaterThan(c, vec3(1.)))) return 1.; float r = 0.; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) r += texture(shade, vec3(c.xy + vec2(x,y)*1.1/1536., c.z - .0018)); return r/9.; }
@@ -76,6 +76,6 @@ void main(){
   // the photo, thrown back onto the mountain from where it was taken
   if (vReal > 0.) { vec3 d = vRest - eye0; vec2 uv = vec2(dot(d, right0), dot(d, up0))*f0/dot(d, look0); uv = vec2(uv.x, uv.y*.5625) + .5; vec3 ph = film(texture(picT, uv).rgb); float seam = 1. - smoothstep(0., 1.5*fw + .02, vE);
     ph *= mix(1., .55 + .5*dif, smoothstep(.02, .25, vFly)*float(!top)) * (1. - .55*seam*smoothstep(.0, .15, vFly)); ph += (seam*1.2 + .06)*pulse*vec3(.55,1.,.90)*float(top); col = mix(col, ph, smoothstep(0., 1., vReal)); }
-  if (real > 0.) { vec2 uv = (gl_FragCoord.xy/R - .5)/zoom + .5; col = mix(col, film(texture(picT, uv).rgb), texture(mask, uv).g*real); }      // the trees stay in front
+  if (real > 0.) { vec2 uv = (gl_FragCoord.xy/R - .5)/zoom + .5; vec4 f = texture(trees, uv); col = mix(col, film(mix(f.rgb, texture(picT, uv).rgb, texture(mask, uv).b*ebb)), f.a*real); }      // the trees and the lake stay where they are, in front
   o = vec4(max(col, 0.), clamp((depth - lens.z)/depth*lens.w, -1., 1.));
 }

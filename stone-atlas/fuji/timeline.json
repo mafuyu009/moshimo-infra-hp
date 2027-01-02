@@ -1,5 +1,5 @@
 {
- "duration": 24,
+ "duration": 23.2,
  "fps": 30,
  "lift": 0.5,
  "sort": 3.1,
@@ -10,10 +10,6 @@
   20.0
  ],
  "greet": 19.5,
- "real": [
-  22.5,
-  23.55
- ],
  "bars": [
   [
    8.5,
@@ -102,12 +98,12 @@
   },
   {
    "from": 17.9,
-   "to": 24,
+   "to": 23.2,
    "clock": [
     17.9,
-    24
+    23.2
    ],
-   "name": "first sunrise, and back to the real mountain"
+   "name": "first sunrise"
   }
  ],
  "runs": [
@@ -129,5 +125,6 @@
    "power": 0.58,
    "reach": 1.3
   }
- ]
+ ],
+ "cycle": 24
 }
