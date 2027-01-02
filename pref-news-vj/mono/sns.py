@@ -19,7 +19,10 @@ COVERS = dict(                                                       # 絵の置
     toast=("t5", "cov_toast", 0, "toast", 1.14, 0, .40, 1.0, dict(P0, m="scream"), "なぜ、いつも", "バターが下？"),
     ice=("t5", "cov_ice", 0, "ice", 1.10, 0, 0, 1.0, dict(P0, e=1.22, m="scream"), "とけたら、", "あふれる？"),
     honey=("t3", "hook", 20, "honey", .96, 0, .46, 1.03, dict(e=1.0, pup=.24, lid=.40, bl=.1, br=.5, ex=.1, m="smirk", L=None, R=None), "なぜ、", "くさらない？"),
-    can=("t5", "cov_can", 0, "can", 1.06, .06, .58, 1.0, dict(P0, m="scream"), "たたいても、", "ふき出す？"))
+    can=("t5", "cov_can", 0, "can", 1.06, .06, .58, 1.0, dict(P0, m="scream"), "たたいても、", "ふき出す？"),
+    mochi=("t6", "cov_mochi", 0, "mochi", 1.06, 0, .60, 1.0, dict(P0, e=1.25, m="scream"), "もちは、なぜ", "ふくらむ？"),
+    ketchup=("t7", "cov_ketchup", 0, "omu", 1.04, 0, .55, 1.0, dict(P0, m="scream"), "急に、なぜ", "ドバッ？"),
+    miso=("t8", "cov_miso", 0, "wan", 1.06, 0, .55, 1.0, dict(P0, m="scream"), "おわんが、", "すべる？"))
 
 
 def bold(cv, s, x, y, size, col, mx=900):
@@ -30,6 +33,7 @@ def bold(cv, s, x, y, size, col, mx=900):
 
 def face(S, i, kind, k, raise_, scale):
     M = S.fr[i][kind].copy(); M[2, 3] += raise_
+    if kind == "mochi": k = 1.
     if kind == "ice": import ice; M[0, 3] -= .02; k = ice.STOP
     f = Face(S, i, kind, k, M=M); f.U *= scale; f.u *= scale; f.lw = max(2.6, min(f.u * .115, 11.)); return f
 

@@ -8,6 +8,7 @@ import dev, pen
 from pen import *
 import shapes as sh
 import shapes2 as s2
+import shapes3 as s3
 
 F = np.float32; W, H, FPS = 1080, 1920, 30
 MED = skia.SamplingOptions(skia.CubicResampler.Mitchell())
@@ -72,6 +73,10 @@ class Shot:
 
 # ---------------------------------------------------------------- 顔の置き方
 def plane_y(y, cx=0., cz=0., kx=1.): return lambda a, b: np.stack([cx + a * kx, np.full_like(a, y), cz + b], -1)
+def bowl(f, cz, pad=.010, kx=1., k=1.):
+    """おわんの丸い横腹。f: 高さ → 半径   k: 丸みにどれだけ沿わせるか（下すぼまりの器では、口がつぶれないように弱める）"""
+    def g(a, b): z = cz + b; R = f(cz) + (f(z) - f(cz)) * k + pad; return np.stack([R * np.sin(a * kx / R), -R * np.cos(a * kx / R), z + 0 * a], -1)
+    return g
 def cyl(R, cz, th=0.): return lambda a, b: np.stack([R * np.sin(th + a / R), -R * np.cos(th + a / R), cz + b], -1)
 SPEC = dict(                                                         # 物: (目の半径, 口の高さ, 眉の高さ, まつげ, 顔の面, 左右の腕のつけ根)
     toast=lambda k: (.112, -2.05, 1.5, 0, plane_y(-sh.TH / 2 - .012, .0, -.10), ((-.55, -.08, -.20), (.55, -.08, -.20))),
@@ -86,7 +91,13 @@ SPEC = dict(                                                         # 物: (目
     milk=lambda k: (.092, -1.85, 1.45, 0, plane_y(-s2.MW / 2 - .012, 0, .62), ((-s2.MW / 2, 0, .50), (s2.MW / 2, 0, .50))),
     can=lambda k: (.080, -1.85, 1.45, 0, cyl(s2.CR + .006, .68), ((-s2.CR, 0, .60), (s2.CR, 0, .60))),
     mug=lambda k: (.086, -1.80, 1.40, 1, cyl(s2.GMR + .006, .48, np.radians(-46)), ((-.788 * s2.GMR, .616 * s2.GMR, .46), (s2.GMR, 0, .46))),
-    letter=lambda k: (.078, -1.75, 1.45, 0, plane_y(-.022, 0, .30), ((-sh.LW / 2, 0, .32), (sh.LW / 2, 0, .32))))
+    letter=lambda k: (.078, -1.75, 1.45, 0, plane_y(-.022, 0, .30), ((-sh.LW / 2, 0, .32), (sh.LW / 2, 0, .32))),
+    mochi=lambda k: (lambda g, h, r: (.056 + .034 * g, -1.45 - .40 * g, 1.40, 0, plane_y(-(s3.MY + .012) * (1 - g) - (r + .012) * g, 0, .125 * (1 - g) + (h + .095) * g), ((-.31 - .035 * g, 0, .08 + .24 * g), (.31 + .035 * g, 0, .08 + .24 * g))))(ss(k), *s3.puff_(k)),      # k: ふくらみ 0〜1
+    pot=lambda k: (.068, -1.70, 1.45, 1, bowl(s3.pr, .235), ((-s3.PR, 0, .20), (s3.PR, 0, .20))),
+    omu=lambda k: (.098, -1.70, 1.40, 1, plane_y(-s3.OY - .01, 0, .165), ((-.60, -.10, .10), (.60, -.10, .10))),
+    ketch=lambda k: (.088, -1.85, 1.45, 0, cyl(s3.KR + .010, 1.00), ((-s3.KR, 0, .84), (s3.KR, 0, .84))),
+    wan=lambda k: (.098, -1.62, 1.36, 0, bowl(s3.br, .375, k=.22), ((-.545, 0, .33), (.545, 0, .33))),
+    gohan=lambda k: (.086, -1.62, 1.36, 1, bowl(s3.cr2, .325, k=.22), ((-.475, 0, .27), (.475, 0, .27))))
 
 
 class Face(pen.Actor):
@@ -130,7 +141,7 @@ def lips(who, t):
     return None
 
 
-SEED = dict(toast=0, butter=1, jam=2, chair=3, ice=4, water=5, glass=6, letter=7, honey=8, honey2=8, milk=9, can=10, mug=11, germ=12)
+SEED = dict(toast=0, butter=1, jam=2, chair=3, ice=4, water=5, glass=6, letter=7, honey=8, honey2=8, milk=9, can=10, mug=11, germ=12, mochi=13, pot=14, omu=15, ketch=16, wan=17, gohan=18)
 _k = {}
 def act(cv, A, keys, who, t, mask=None, veil=.55, a=1.):
     """1人ぶんの顔と腕。仕上がりの時刻で、1秒15コマに止めて動かす。mask: 上を流れる液の厚み"""
@@ -141,7 +152,7 @@ def act(cv, A, keys, who, t, mask=None, veil=.55, a=1.):
     seed = k * 100 + int(t * 6) % 3
     if mask is None and a >= 1: A.draw(cv, p, seed); return p
     q = dict(p); q["L"] = q["R"] = None; cv.saveLayer(None, skia.Paint(Alphaf=a)); A.draw(cv, q, seed)
-    if mask: d = skia.Paint(BlendMode=skia.BlendMode.kDstOut); d.setAlphaf(veil); cv.drawImageRect(mask, skia.Rect.MakeWH(W, H), skia.SamplingOptions(skia.FilterMode.kLinear), d)
+    if mask: d = skia.Paint(BlendMode=skia.BlendMode.kDstOut); d.setAlphaf(veil); cv.drawImageRect(mask, skia.Rect.MakeWH(mask.width(), mask.height()), skia.SamplingOptions(skia.FilterMode.kLinear), d)
     cv.restore(); r = np.random.default_rng(seed); [A.arm(cv, s, p[k], r) for s, k in ((0, "L"), (1, "R")) if p[k]]; return p
 
 
@@ -163,6 +174,12 @@ def icon(cv, who, x, y, s=1.):
     if who == "V": [cv.drawPath(path([(20 * math.cos(a), 20 * math.sin(a)), (31 * math.cos(a), 31 * math.sin(a))]), ink(INK, 4)) for a in np.arange(0, 6.2, .52)]; cv.drawCircle(0, 0, 23, ink(GERM, 0, True)); cv.drawCircle(0, 0, 23, ink(INK, 4))
     if who in "AD": rr(-20, -31, 20, 31, 8, 0xFFF7BE2C); cv.drawRect(r(-18, -24, 18, -17), ink(0xFFD8432A, 0, True)); ey = 0
     if who == "P": cv.drawPath(path(smooth([(-20, -12), (-37, -8), (-34, 14), (-19, 16)])), ink(INK, 6)); rr(-22, -24, 24, 28, 6, 0xFFFFFFFF); cv.drawPath(path([(-22, -23), (24, -23)]), ink(0xFF2B56A8, 8)); ey = 2
+    if who == "O": blob(cv, [(-31, 29), (-32, 12), (-22, 5), (-24, -14), (-10, -29), (12, -29), (25, -13), (22, 5), (32, 12), (31, 29), (0, 30)], 0xFFFFF8E6); cv.drawPath(path(smooth([(-12, -25), (0, -28), (12, -25)])), ink(0xFFC98A3C, 7)); ey = -4
+    if who == "S": cv.drawPath(path(smooth([(18, -12), (36, -10), (35, 12), (17, 14)])), ink(INK, 5)); cv.drawPath(path([(-18, 8), (-37, -14), (-31, -17), (-14, -6)], True), ink(WHITE, 0, True)); cv.drawPath(path([(-18, 8), (-37, -14), (-31, -17), (-14, -6)]), ink(INK, 5)); blob(cv, [(-22, 22), (-25, 2), (-15, -17), (15, -17), (25, 2), (22, 22), (0, 26)], 0xFFFFFFFF); cv.drawPath(path(smooth([(-16, -13), (0, -11), (16, -13)])), ink(0xFF2B56A8, 6)); cv.drawCircle(0, -24, 5, ink(INK, 0, True)); ey = 5
+    if who == "E": blob(cv, [(-36, 8), (-22, -15), (0, -22), (22, -15), (36, 8), (20, 23), (0, 26), (-20, 23)], 0xFFFFD34A); cv.drawPath(path(smooth([(-17, -13), (-8, -19), (1, -12), (10, -18), (18, -12)])), ink(0xFFD3281C, 7)); ey = 4
+    if who == "Q": rr(-9, 20, 9, 33, 2, 0xFFFFFFFF); rr(-19, -33, 19, 21, 9, 0xFFD3281C); ey = -4
+    if who == "U": blob(cv, [(-33, -17), (-27, 8), (-13, 22), (13, 22), (27, 8), (33, -17)], 0xFFC4231A) if 0 else (cv.drawPath(path(smooth([(-33, -16), (-28, 6), (-12, 20), (12, 20), (28, 6), (33, -16)])), ink(0xFFC4231A, 0, True)), cv.drawPath(path(smooth([(-33, -16), (-28, 6), (-12, 20), (12, 20), (28, 6), (33, -16)])), ink(INK, 5))); cv.drawOval(r(-33, -25, 33, -8), ink(0xFFC99A58, 0, True)); cv.drawOval(r(-33, -25, 33, -8), ink(INK, 5)); rr(-12, 20, 12, 29, 2, 0xFFC4231A); ey = 4
+    if who == "R": blob(cv, [(-30, -6), (-22, -25), (0, -33), (22, -25), (30, -6), (0, -2)], 0xFFFFFFFF); cv.drawPath(path(smooth([(-32, -8), (-27, 10), (-12, 23), (12, 23), (27, 10), (32, -8)]), True), ink(0xFFEAF1FA, 0, True)); cv.drawPath(path(smooth([(-32, -8), (-27, 10), (-12, 23), (12, 23), (27, 10), (32, -8)]), True), ink(INK, 5)); cv.drawPath(path([(-29, -3), (29, -3)]), ink(0xFF2B56A8, 5)); rr(-10, 23, 10, 30, 2, 0xFFEAF1FA); ey = 9
     if who == "F":                                                     # 横へ指さす手
         blob(cv, [(-27, -19), (-4, -19), (30, -17), (36, -11), (30, -5), (8, -4), (11, 4), (8, 12), (5, 21), (-8, 24), (-27, 21)], 0xFFFFFAF0, 5); [cv.drawPath(path([(-6, y), (9, y + 1)]), ink(INK, 4)) for y in (-3, 6, 15)]; cv.drawPath(path(smooth([(-22, -6), (-10, -9), (0, -4), (-8, 3)])), ink(INK, 4)); cv.restore(); return
     for q in (-ex, ex): cv.drawCircle(q, ey, 7, ink(PAPER, 0, True)); cv.drawCircle(q, ey, 7, ink(INK, 3)); cv.drawCircle(q + 1, ey, 2.4, ink(INK, 0, True))
@@ -244,7 +261,7 @@ def draw(E, P, sf, t, fn=None):
     if cap:
         for q in CAPS:
             if q[2] - .02 <= t < q[3] and not any(r[2] > q[2] and r[2] - .02 <= t < r[3] for r in CAPS): caption(cv, q[0], q[1], t, q[2] - .02)
-        if t > E.DUR - .35: cv.drawRect(skia.Rect.MakeWH(W, H), ink(0xFF000000, 0, True, ss((t - E.DUR + .35) / .33)))
+        if t > E.DUR - .35 and getattr(E, "FADE", True): cv.drawRect(skia.Rect.MakeWH(W, H), ink(0xFF000000, 0, True, ss((t - E.DUR + .35) / .33)))
     return sf.makeImageSnapshot().toarray(colorType=skia.kRGBA_8888_ColorType)[..., :3]
 
 
