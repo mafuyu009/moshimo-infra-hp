@@ -53,7 +53,7 @@ def words(img, name, t, tag):
     if name == 'Bars':
         P, n = tag['p'], tag['n']; b = TL['bars']; end = BY['Bars']['to'] + .4; a = rise(t, b + .1, end, .6); put(img, "MT. FUJI'S LAVA", 980, 372, 'title', 58, 2, a, at='r', most=560); put(img, 'Minerals, by weight', 980, 430, 'text', 36, .3, a, at='r')
         for i in range(5):
-            x, y = P[i][0] * W, (1 - P[i][1]) * H; k = n[i]; on = ss(0, .05, k) if k < 1 else 1.; num = f"{MIN[i]['share'] * k:.1f}"; size = 68 if i < 2 else 62; w = word(num, 'bold', size, 0)[0].shape[1]; put(img, num, x - 16, y - 26, 'bold', size, 0, on, GOLD, shade=.8); put(img, '%', x - 16 + w / 2 + 1, y - 26, 'title', 36, 0, on, GOLD, at='l', shade=.8); put(img, MIN[i]['name'], x, (1 - P[5][1]) * H + 62, 'text', 32, 0, ss(0, .3, k), most=166, shade=.8)
+            x, y = P[i][0] * W, (1 - P[i][1]) * H; k = n[i]; on = ss(0, .05, k) if k < 1 else 1.; num = f"{MIN[i]['share'] * k:.1f}"; size = 68 if i < 2 else 62; w = word(num, 'bold', size, 0)[0].shape[1]; put(img, num, x - 16, y - 26, 'bold', size, 0, on, GOLD, shade=.8); put(img, '%', x - 16 + w / 2 + 2, y - 26, 'text', 38, 0, on, GOLD, at='l', shade=.8); put(img, MIN[i]['name'], x, (1 - P[5][1]) * H + 62, 'text', 32, 0, ss(0, .3, k), most=166, shade=.8)
         put(img, 'Lava of the AD 864 eruption. Fourny et al. 2016', 540, 1610, 'text', 30, .4, rise(t, b + 1.6, end) * .92)
     if name == 'Dawn':
         s = TL['sun']; z = 1 + .012 * (t - s); put(img, 'HAPPY NEW YEAR', 540, 380, 'title', 88, 6, ss(s + .7, s + 1.6, t), zoom=z, shade=.35, most=860); put(img, '2027', 540, 590, 'bold', 214, 12, ss(s + 1.05, s + 2.0, t), GOLD, zoom=z, shade=.35)
@@ -66,7 +66,7 @@ def frame(src, f, reach=2):
         for j in range(max(first, f - reach), min(last, f + reach) + 1):
             if j not in _r and os.path.exists(f'{src}/{j:05d}.exr'): _r[j] = read(f'{src}/{j:05d}.exr')[..., :3]
         a = steady({j: _r[j] for j in _r if first <= j <= last}, f); B_ = TL['break']; stone = grade(a, seed=f, warm=.0).astype(np.float32) / 255; p = f'{src}/{f:05d}.json'; tag = json.load(open(p)) if os.path.exists(p) else {}
-    elif t >= STONE: raise SystemExit(f'missing frame {f}')
+    elif t >= STONE: raise RuntimeError(f'missing frame {f}')
     img = reveal(stone, t) if s['name'] == 'Reveal' else stone; img = np.ascontiguousarray(img, np.float32)
     if s['name'] == 'Dawn': img *= 1 - .75 * (1 - ss(s['from'], s['from'] + .7, t))
     words(img, s['name'], t, tag); end = SHOTS[-1]['to']; img *= 1 - ss(end - .30, end - .02, t) * .0; return Image.fromarray((img.clip(0, 1) * 255 + np.random.default_rng(f).random((H, W, 1))).clip(0, 255).astype(np.uint8))

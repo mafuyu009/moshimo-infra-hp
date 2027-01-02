@@ -63,7 +63,7 @@ class Cut:                                                                      
         for i, q in enumerate(s.q): [up(o, s.lift(i, t)) for o in q]
         for i in range(4): a = go + .20 * (3 - i); [node(q[0], f'go{i}', -99 if t < a or t > B_ + .05 else -4.6 + 9.4 * ss(a, a + 1.0, t)) for q in s.q]
         s.bits.at(t); s.dust.at(t); jx, jz = jolt(t, B_, .016); V_ = TL['wide']
-        if t < B_ - 1e-6: k = cl((t - 6.) / (B_ - 6.)); camera((1.35 - .35 * k, -6.3 + .45 * k, 1.75 + .10 * k), (.02, 0, 2.34 + .05 * k), 37)                       # the lines run
+        if t < B_ - 1e-6: k = cl((t - 6.) / (B_ - 6.)); camera((1.35 - .35 * k, -6.9 + .45 * k, .90 + .05 * k), (.02, 0, 2.52 + .05 * k), 38)                       # the lines run
         elif t < V_ - 1e-6: k = cl((t - B_) / (V_ - B_)); camera((-1.15 + .25 * k + jx, -3.75 - .25 * k, 1.86 + jz), (-.04 + jx * 2, 0, 2.78 + .34 * k + jz * 2), 40, roll=-.035 + .02 * k)                       # right under the joints as they open
         else: k = ss(0, 1, (t - V_) / 3.4); camera((.75 - .70 * k, -9.0 - .9 * k, 1.75 + .30 * k), (.52 + .12 * k, 0, 3.25 + .30 * k), 39)                       # the whole of it, apart
         node(s.sea, 'time', t)
@@ -99,7 +99,7 @@ class Close:                                                                    
         gap = [0] + [s.GAP[i + 1] * (1 - cl((t - TL['shut'][i] + .62) / .62) ** 2.4) for i in range(4)]; lift = np.cumsum(gap)
         for i, q in enumerate(s.q): [up(o, float(lift[i])) for o in q]
         for i in range(4): a = TL['gold'] + .13 * i; [node(q[0], f'go{i}', -99 if t < a else -3.6 + 7.8 * ss(a, a + 1.35, t)) for q in s.q]
-        jx = sum(jolt(t, a, .010, 8)[0] for a in TL['shut']); jz = sum(jolt(t, a, .012, 8)[1] for a in TL['shut']); s.dust.at(t); s.bits.at(t); camera((-1.5 + .5 * u + jx, -6.6 + .25 * u, 1.35 + .25 * u + jz), (-.25 + .2 * u + jx, 0, 2.38 + jz), 40); node(s.sea, 'time', t)
+        jx = sum(jolt(t, a, .010, 8)[0] for a in TL['shut']); jz = sum(jolt(t, a, .012, 8)[1] for a in TL['shut']); s.dust.at(t); s.bits.at(t); camera((-1.5 + .5 * u + jx, -6.9 + .25 * u, .92 + .10 * u + jz), (-.25 + .2 * u + jx, 0, 2.52 + jz), 40); node(s.sea, 'time', t)
 class Dawn:                                                                                        # first sunrise, straight behind the summit
     def __init__(s):
         s.w = sky((.20, .085, .045), (.010, .018, .038), (2.0, .60, .13), (0, .95, .3), curve=.42, tight=22.); t = s.w.node_tree; s.dot = [n for n in t.nodes if n.type == 'VECT_MATH'][0]; bg = [n for n in t.nodes if n.type == 'BACKGROUND'][0]; src = bg.inputs[0].links[0].from_socket; d = t.nodes.new('ShaderNodeMath'); d.operation = 'GREATER_THAN'; t.links.new(s.dot.outputs['Value'], d.inputs[0]); d.inputs[1].default_value = math.cos(math.radians(1.25)); mx = t.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; t.links.new(d.outputs[0], mx.inputs[0]); t.links.new(src, mx.inputs[6]); mx.inputs[7].default_value = (60, 34, 14, 1); t.links.new(mx.outputs[2], bg.inputs[0]); s.bg = bg
