@@ -62,7 +62,7 @@ class Cut:                                                                      
         B_ = TL['break']; go = TL['laser']
         for i, q in enumerate(s.q): [up(o, s.lift(i, t)) for o in q]
         for i in range(4): a = go + .20 * (3 - i); [node(q[0], f'go{i}', -99 if t < a or t > B_ + .05 else -4.6 + 9.4 * ss(a, a + 1.0, t)) for q in s.q]
-        s.bits.at(t); s.dust.at(t); jx, jz = jolt(t, B_, .016); V_ = TL['wide']
+        s.bits.at(t); s.dust.at(t); jx, jz = jolt(t, B_, .016); jz = min(jz, .001) if .1 < t - B_ < .3 else jz; V_ = TL['wide']                       # never level with the hairline gap, or the sky flashes through it
         if t < B_ - 1e-6: k = cl((t - 6.) / (B_ - 6.)); camera((1.35 - .35 * k, -6.9 + .45 * k, .90 + .05 * k), (.02, 0, 2.52 + .05 * k), 38)                       # the lines run
         elif t < V_ - 1e-6: k = cl((t - B_) / (V_ - B_)); camera((-1.15 + .25 * k + jx, -3.75 - .25 * k, 1.86 + jz), (-.04 + jx * 2, 0, 2.78 + .34 * k + jz * 2), 40, roll=-.035 + .02 * k)                       # right under the joints as they open
         else: k = ss(0, 1, (t - V_) / 3.4); camera((.75 - .70 * k, -9.0 - .9 * k, 1.75 + .30 * k), (.52 + .12 * k, 0, 3.25 + .30 * k), 39)                       # the whole of it, apart

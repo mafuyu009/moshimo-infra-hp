@@ -22,9 +22,9 @@
 export MONO=/path/to/work
 python geo.py ../fuji/data/dem.npy $MONO && python tex.py $MONO
 python film.py $MONO/raw 720 8            # 続きから再開できる。1コマ約8秒（4コア）
-python finish.py $MONO/raw $MONO/jpg
+python finish.py $MONO/raw $MONO/jpg       # 既にあるコマは飛ばす。描き直したコマは、前後2コマと一緒にjpg側も消してから実行
 python audio.py $MONO/score.wav
-ffmpeg -framerate 24 -i $MONO/jpg/%05d.jpg -i $MONO/score.wav -c:v libx264 -crf 16 -pix_fmt yuv420p -c:a aac -b:a 256k -shortest out.mp4
+ffmpeg -framerate 24 -i $MONO/jpg/%05d.jpg -i $MONO/score.wav -c:v libx264 -preset slow -crf 17 -maxrate 24M -bufsize 48M -pix_fmt yuv420p -c:a aac -b:a 256k -shortest out.mp4
 ```
 
 ## 事実と演出

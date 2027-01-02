@@ -49,7 +49,7 @@ def words(img, name, t, tag):
             else: x0 = x + 12; ln = int(44 * ss(0, 1, a)); img[int(y) - 1:int(y) + 1, int(x0):int(x0) + ln] = img[int(y) - 1:int(y) + 1, int(x0):int(x0) + ln] * (1 - a * .8) + np.float32(GOLD) * a * .8; put(img, s, x0 + 58, y + 15, 'title', 42, 2, a, at='l', most=980 - x0 - 58)
         put(img, 'Each layer is sized by its share. In real lava they are mixed.', 540, 1610, 'text', 30, .4, rise(t, 10.6, BY['Cut']['to'] + .4) * .92)
     if name == 'Gems':
-        s = BY['Gems']; n = 5; u = (t - s['from']) / (s['to'] - s['from']) * n; i = min(4, int(u)); v = u - i; a = ss(.04, .26, v) * (1 - ss(.90, 1., v) * (i < 4)); put(img, MIN[i]['name'].upper(), 540, 1470, 'bold', 96, 5, a, zoom=1 + .03 * v, shade=.95, most=840)
+        s = BY['Gems']; n = 5; u = (t - s['from']) / (s['to'] - s['from']) * n; i = min(4, int(u)); v = u - i; a = ss(.02, .13, v) * (1 - ss(.90, 1., v) * (i < 4)); put(img, MIN[i]['name'].upper(), 540, 1470, 'bold', 96, 5, a, zoom=1 + .03 * v, shade=.95, most=840)
     if name == 'Bars':
         P, n = tag['p'], tag['n']; b = TL['bars']; end = BY['Bars']['to'] + .4; a = rise(t, b + .1, end, .6); put(img, "MT. FUJI'S LAVA", 980, 372, 'title', 58, 2, a, at='r', most=560); put(img, 'Minerals, by weight', 980, 430, 'text', 36, .3, a, at='r')
         for i in range(5):
