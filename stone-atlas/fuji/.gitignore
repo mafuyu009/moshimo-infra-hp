@@ -1,0 +1,8 @@
+__pycache__/
+# made by dem.py
+data/dem.npy
+# made by pieces.py
+data/mesh.bin
+data/pieces.bin
+data/height.bin
+data/world.json
